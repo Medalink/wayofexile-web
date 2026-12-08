@@ -4,6 +4,7 @@ set -eu
 base=/srv/wayofexile-web
 cd "$base"
 install -d -m 750 tls backups state
+touch release.env releases
 umask 077
 
 if [ ! -f .env ]; then

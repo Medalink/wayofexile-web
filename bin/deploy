@@ -91,7 +91,9 @@ push_deploy_folder() {
 
 build() {
   local ref=$1
-  on_build "bash -s -- '$repo' '$ref'" < "$here/deploy/build.sh" | tee /dev/stderr | tee "$timing/build.out" | sed -n 's/^built //p' | tail -n 1
+  on_build "bash -s -- '$repo' '$ref'" < "$here/deploy/build.sh" > "$timing/build.out"
+  cat "$timing/build.out" >&2
+  sed -n 's/^built //p' "$timing/build.out" | tail -n 1
 }
 
 ship_whole_image() {
