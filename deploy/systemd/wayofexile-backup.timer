@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly pg_dump of the wayofexile database
+
+[Timer]
+OnCalendar=*-*-* 03:20:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,285 @@
+#!/bin/bash
+# Builds, ships, bootstraps, and operates wayofexile.com from medaviper (Git Bash) or medaware.
+#
+#   bin/deploy [ref]            build ref (default main) on medaware, push new layers, migrate, blue/green rollout
+#   bin/deploy rollback         switch visitors back to the previous release (code only)
+#   bin/deploy status           containers, release, Cloudflare status, and backup age
+#   bin/deploy logs [service]   follow container logs (web, app-blue, app-green, schedule, postgres, redis, registry)
+#   bin/deploy backup           run nightly backup unit now
+#   bin/deploy backups          report newest backup and timer state
+#   bin/deploy cache-rules      apply Cloudflare Cache Rules for public pages
+#   bin/deploy bootstrap [ref]  first install: server, DNS, origin cert, release, strict TLS, origin pulls, cache rules
+#   bin/deploy server | tls | dns | strict | aop   individual bootstrap steps
+#   bin/deploy ring-key <file>  install /usr/local/sbin/wayofexile-deploy-entry and allow <file> in authorized_keys2
+#   bin/deploy ssh [command]    open SSH session or run a command on ops@wayofexile-web
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+case "$(uname -s)" in
+  MINGW* | MSYS*) default_secrets=E:/Dev/secrets/wayofexile-web ;;
+  *) default_secrets=$HOME/.config/wayofexile-web ;;
+esac
+secrets=${WAYOFEXILE_SECRETS:-$default_secrets}
+host=${DEPLOY_HOST:-wayofexile-web}
+build_host=${DEPLOY_BUILD_HOST:-medaware}
+repo=${DEPLOY_REPO:-https://github.com/Medalink/wayofexile-web.git}
+cf="node $here/deploy/cloudflare.mjs"
+export WAYOFEXILE_SECRETS=$secrets
+
+ssh_opts=(-i "$secrets/ops_ed25519" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o ServerAliveInterval=30)
+srv() { ssh "${ssh_opts[@]}" "ops@$host" "$@"; }
+on_build() {
+  if [ "$build_host" = local ]; then bash -c "$1"; else ssh -o ServerAliveInterval=30 "$build_host" "$1"; fi
+}
+build_src='$(echo /data/$(id -un))/scratch/wayofexile-web-build/src'
+
+now() { date +%s.%N; }
+span() { awk -v a="$1" -v b="$2" 'BEGIN { printf "%.1f", b - a }'; }
+
+timing=
+lap_at=
+laps=()
+lap() {
+  local t
+  t=$(now)
+  laps+=("$1|$(span "$lap_at" "$t")")
+  lap_at=$t
+}
+phase_of() { sed -n "s/^phase $2 //p" "$timing/$1" 2>/dev/null | tail -n 1; }
+row() { printf '  %-26s %8s s\n' "$1" "${2:-n/a}"; }
+report() {
+  [ -n "$timing" ] || return 0
+  local l name secs
+  echo "deploy: time per phase"
+  for l in "${laps[@]}"; do
+    name=${l%%|*}
+    secs=${l##*|}
+    row "$name" "$secs"
+    case $name in
+      build)
+        row "  slot wait" "$(phase_of build.out slot-wait)"
+        row "  docker build" "$(phase_of build.out docker-build)"
+        ;;
+      "image transfer")
+        row "  wait for tunnel" "$(phase_of ship.out tunnel-wait)"
+        row "  docker push" "$(phase_of ship.out push)"
+        row "  deploy folder" "$(phase_of ship.out deploy-folder)"
+        ;;
+      rollout)
+        row "  compose up" "$(phase_of rollout.out compose-up)"
+        row "  migrate" "$(phase_of rollout.out migrate)"
+        row "  start and health check" "$(phase_of rollout.out start-health)"
+        row "  switch" "$(phase_of rollout.out switch)"
+        row "    assets, nginx" "$(phase_of rollout.out switch-nginx)"
+        row "    stop old php-fpm" "$(phase_of rollout.out stop-old-app)"
+        row "    schedule" "$(phase_of rollout.out start-workers)"
+        row "  prune images" "$(phase_of rollout.out prune)"
+        ;;
+    esac
+  done
+  row total "$(span "$deploy_at" "$(now)")"
+  [ ! -s "$timing/sent_kb" ] || printf '  new layers stored on droplet: %s MB\n' "$(awk '{ printf "%.1f", $1 / 1024 }' "$timing/sent_kb")"
+  rm -rf "$timing"
+}
+
+push_deploy_folder() {
+  local t0
+  t0=$(now)
+  on_build "tar -C $build_src -cf - deploy" | srv 'rm -rf /srv/wayofexile-web/deploy.new && mkdir -p /srv/wayofexile-web/deploy.new && tar -C /srv/wayofexile-web/deploy.new --strip-components=1 --no-same-owner -xf - && rm -rf /srv/wayofexile-web/deploy && mv /srv/wayofexile-web/deploy.new /srv/wayofexile-web/deploy'
+  echo "phase deploy-folder $(span "$t0" "$(now)")" >> "$timing/ship.out"
+}
+
+build() {
+  local ref=$1
+  on_build "bash -s -- '$repo' '$ref'" < "$here/deploy/build.sh" | tee /dev/stderr | tee "$timing/build.out" | sed -n 's/^built //p' | tail -n 1
+}
+
+ship_whole_image() {
+  local tag=$1
+  { on_build "sudo -n docker save wayofexile-web-app:$tag | zstd -T2 -3"; now > "$timing/sent"; } | srv 'zstd -d | docker load'
+}
+
+registry_port=5077
+tunnel_port=15087
+build_push_port=15089
+registry_url=127.0.0.1:$registry_port
+registry_data_kb='docker exec wayofexile-web-registry-1 du -sk /var/lib/registry | cut -f1'
+
+open_registry_path() {
+  local kb
+  kb=$(srv "curl -sf -o /dev/null http://127.0.0.1:$registry_port/v2/ || /srv/wayofexile-web/deploy/dc up -d --no-deps --wait registry >&2; $registry_data_kb") || return 1
+  echo "$kb" > "$timing/before_kb"
+  exec ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -N -L "127.0.0.1:$tunnel_port:127.0.0.1:$registry_port" "ops@$host"
+}
+
+registry_job=
+ship_new_layers() {
+  local tag=$1 after ready= rc=0 at=127.0.0.1:$build_push_port t0 t1
+  t0=$(now)
+  for _ in $(seq 1 150); do
+    kill -0 "$registry_job" 2>/dev/null || break
+    if [ -s "$timing/before_kb" ] && curl -sf --max-time 2 -o /dev/null "http://127.0.0.1:$tunnel_port/v2/"; then ready=1; break; fi
+    sleep 0.1
+  done
+  [ -n "$ready" ] || return 1
+  t1=$(now)
+  echo "phase tunnel-wait $(span "$t0" "$t1")" >> "$timing/ship.out"
+  [ "$build_host" = local ] && at=127.0.0.1:$tunnel_port
+  local push="sudo -n docker tag wayofexile-web-app:$tag $at/wayofexile-web-app:$tag && sudo -n docker push -q $at/wayofexile-web-app:$tag >/dev/null; rc=\$?; sudo -n docker rmi $at/wayofexile-web-app:$tag >/dev/null 2>&1; echo pushed:\$rc"
+  local pusher
+  if [ "$build_host" = local ]; then
+    bash -c "$push" > "$timing/push.out" &
+  else
+    ssh -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -R "127.0.0.1:$build_push_port:127.0.0.1:$tunnel_port" "$build_host" "$push" > "$timing/push.out" &
+  fi
+  pusher=$!
+  until grep -q '^pushed:' "$timing/push.out" 2>/dev/null || ! kill -0 "$pusher" 2>/dev/null; do sleep 0.1; done
+  grep -qx 'pushed:0' "$timing/push.out" 2>/dev/null || rc=1
+  kill "$pusher" "$registry_job" 2>/dev/null || true
+  [ "$rc" = 0 ] || return 1
+  now > "$timing/sent"
+  echo "phase push $(span "$t1" "$(cat "$timing/sent")")" >> "$timing/ship.out"
+  after=$(srv "docker pull -q $registry_url/wayofexile-web-app:$tag >/dev/null && docker tag $registry_url/wayofexile-web-app:$tag wayofexile-web-app:$tag && docker rmi $registry_url/wayofexile-web-app:$tag >/dev/null && $registry_data_kb") || return 1
+  echo $((after - $(cat "$timing/before_kb"))) > "$timing/sent_kb"
+}
+
+ship_images() {
+  local tag=$1
+  if [ "${DEPLOY_TRANSPORT:-registry}" = registry ] && ship_new_layers "$tag"; then return 0; fi
+  echo "deploy: sending whole image"
+  ship_whole_image "$tag"
+}
+
+lock=/srv/wayofexile-web/state/deploy.lock
+lock_owner="manual:$$:$(date +%s)"
+take_lock() {
+  until srv "mkdir -p /srv/wayofexile-web/state && mkdir $lock 2>/dev/null && date +%s > $lock/at && printf '%s\n' '$lock_owner' > $lock/by"; do
+    srv "[ -f $lock/at ] && [ \$(( \$(date +%s) - \$(cat $lock/at) )) -gt 2400 ] && rm -rf $lock" || true
+    echo "deploy: another deploy is running; waiting for it"
+    sleep 3
+  done
+  trap 'srv "[ \"\$(cat '"$lock"'/by 2>/dev/null)\" != '"'$lock_owner'"' ] || rm -rf '"$lock"'" || true; kill "$registry_job" 2>/dev/null || true; report' EXIT
+}
+refresh_lock() {
+  srv "[ \"\$(cat $lock/by 2>/dev/null)\" = '$lock_owner' ] && date +%s > $lock/at"
+}
+
+release() {
+  local ref=${1:-main} sha end
+  timing=$(mktemp -d)
+  deploy_at=$(now)
+  lap_at=$deploy_at
+  take_lock
+  lap "lock wait"
+  if [ "${DEPLOY_TRANSPORT:-registry}" = registry ]; then
+    open_registry_path &
+    registry_job=$!
+  fi
+  sha=$(build "$ref")
+  [ -n "$sha" ] || { echo "deploy: build gave no sha" >&2; exit 1; }
+  refresh_lock
+  echo "deploy: built $sha"
+  lap build
+  push_deploy_folder &
+  local folder_job=$!
+  ship_images "${sha:0:12}"
+  wait "$folder_job"
+  end=$(now)
+  laps+=("image transfer|$(span "$lap_at" "$(cat "$timing/sent")")" "load or pull on droplet|$(span "$(cat "$timing/sent")" "$end")")
+  lap_at=$end
+  srv "/srv/wayofexile-web/deploy/rollout.sh ${sha:0:12}" 2>&1 | tee "$timing/rollout.out"
+  lap rollout
+  echo "deploy: $sha is live"
+}
+
+step_server() {
+  srv 'sudo install -d -o ops -g ops -m 750 /srv/wayofexile-web'
+  tar -C "$here" -cf - deploy | srv 'tar -C /srv/wayofexile-web --no-same-owner -xf -'
+  srv 'sh /srv/wayofexile-web/deploy/server-setup.sh'
+}
+
+step_tls() {
+  local tmp
+  tmp=$(mktemp -d)
+  srv 'cat /srv/wayofexile-web/tls/origin.csr' > "$tmp/origin.csr"
+  $cf origin-cert "$tmp/origin.csr" "$tmp/origin.pem"
+  srv 'cat > /srv/wayofexile-web/tls/origin.pem && chmod 644 /srv/wayofexile-web/tls/origin.pem' < "$tmp/origin.pem"
+  rm -rf "$tmp"
+}
+
+step_ring_key() {
+  local pub
+  pub=$(tr -d '\r\n' < "$1")
+  case $pub in
+    ssh-ed25519\ *) ;;
+    *) echo "deploy: $1 does not hold an ssh-ed25519 public key" >&2; exit 1 ;;
+  esac
+  srv 'sudo sshd -T | grep -i "^authorizedkeysfile" | grep -q "authorized_keys2"' || { echo "deploy: sshd on $host does not read ~/.ssh/authorized_keys2; nothing changed" >&2; exit 1; }
+  srv 'sudo install -o root -g root -m 755 /dev/stdin /usr/local/sbin/wayofexile-deploy-entry' < "$here/scripts/deploy/ring-entry.sh"
+  printf 'restrict,port-forwarding,permitopen="127.0.0.1:%s",command="/usr/local/sbin/wayofexile-deploy-entry" %s\n' "$registry_port" "$pub" \
+    | srv 'umask 077 && cat > ~/.ssh/authorized_keys2.new && mv ~/.ssh/authorized_keys2.new ~/.ssh/authorized_keys2'
+  echo "deploy: installed /usr/local/sbin/wayofexile-deploy-entry and authorized ring key on $host"
+}
+
+droplet_address() { srv "ip -$1 route get $2 | grep -o 'src [^ ]*' | cut -d' ' -f2"; }
+
+step_dns() {
+  $cf dns "$(droplet_address 4 1.1.1.1)" "$(droplet_address 6 2606:4700:4700::1111)"
+  $cf settings
+}
+
+step_aop() {
+  $cf aop on
+  sleep 20
+  srv 'cp /srv/wayofexile-web/deploy/nginx/aop-on.conf /srv/wayofexile-web/state/aop.conf && /srv/wayofexile-web/deploy/dc exec -T web nginx -c /etc/nginx/wayofexile/nginx.conf -t && /srv/wayofexile-web/deploy/dc exec -T web nginx -c /etc/nginx/wayofexile/nginx.conf -s reload'
+}
+
+backups_report() {
+  local result rc=0
+  result=$(srv 'systemctl show -p Result --value wayofexile-backup.service')
+  echo "backup unit on $host: last result $result; $(srv 'systemctl list-timers wayofexile-backup.timer --no-pager | sed -n 2p' | awk '{print "next run", $1, $2, $3}')"
+  [ "$result" = success ] || rc=1
+  srv '/srv/wayofexile-web/deploy/backup.sh status' || rc=1
+  return "$rc"
+}
+
+case "${1:-release}" in
+  release) release "${2:-main}" ;;
+  rollback)
+    take_lock
+    srv '/srv/wayofexile-web/deploy/rollout.sh --rollback'
+    ;;
+  status)
+    srv '/srv/wayofexile-web/deploy/dc ps; cat /srv/wayofexile-web/release.env'
+    $cf status
+    backups_report || true
+    ;;
+  logs) srv "/srv/wayofexile-web/deploy/dc logs --tail 100 -f ${2:-}" ;;
+  backup) srv 'sudo systemctl start wayofexile-backup.service; rc=$?; journalctl -u wayofexile-backup.service -n 12 --no-pager -o cat; exit $rc' ;;
+  backups) backups_report ;;
+  server) step_server ;;
+  tls) step_tls ;;
+  dns) step_dns ;;
+  strict) $cf ssl strict ;;
+  cache-rules) $cf cache-rules ;;
+  aop) step_aop ;;
+  bootstrap)
+    step_server
+    step_dns
+    step_tls
+    release "${2:-main}"
+    srv "curl -sk --resolve wayofexile.com:443:127.0.0.1 -o /dev/null -w 'origin certificate serves: %{http_code}\n' https://wayofexile.com/up"
+    curl -s -o /dev/null -w 'through Cloudflare (ssl full): %{http_code}\n' https://wayofexile.com/up
+    $cf ssl strict
+    sleep 5
+    curl -s -o /dev/null -w 'through Cloudflare (ssl strict): %{http_code}\n' https://wayofexile.com/up
+    step_aop
+    sleep 5
+    curl -s -o /dev/null -w 'through Cloudflare (origin pulls): %{http_code}\n' https://wayofexile.com/up
+    $cf cache-rules
+    ;;
+  ring-key) step_ring_key "${2:?the file with the public key of the ring}" ;;
+  ssh) shift; srv "$@" ;;
+  help | -h | --help) sed -n '2,15p' "$0" ;;
+  *) release "$1" ;;
+esac

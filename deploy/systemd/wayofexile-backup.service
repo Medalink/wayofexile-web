@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly pg_dump of the wayofexile database
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ops
+EnvironmentFile=-/etc/wayofexile-web/r2.env
+ExecStart=/srv/wayofexile-web/deploy/backup.sh

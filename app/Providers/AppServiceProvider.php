@@ -6,8 +6,11 @@ use App\Http\Middleware\AuthenticateInstall;
 use App\Models\Install;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Events\DiagnosingHealth;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -19,6 +22,8 @@ final class AppServiceProvider extends ServiceProvider
     {
         Model::preventLazyLoading(! $this->app->isProduction());
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
+
+        Event::listen(DiagnosingHealth::class, static fn () => DB::select('select 1'));
 
         $trustedProxies = config('wayofexile.trusted_proxies');
         if (is_string($trustedProxies) || is_array($trustedProxies)) {

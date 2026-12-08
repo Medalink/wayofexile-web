@@ -16,6 +16,7 @@ foreach (array_slice($argv, 1) as $argument) {
 $packages = [
     ...composerPackages($root.'/composer.lock'),
     ...pnpmPackages($root.'/pnpm-lock.yaml'),
+    ...dockerPackages($root.'/docker'),
 ];
 
 $cachePath = $root.'/storage/deps-age/times.json';
@@ -100,11 +101,88 @@ function pnpmPackages(string $path): array
     return $rows;
 }
 
+/** @return list<array{string, string, string}> */
+function dockerPackages(string $directory): array
+{
+    $pins = $directory.'/pins.tsv';
+    if (! is_file($pins)) {
+        return [];
+    }
+    $recorded = [];
+    foreach (array_slice(file($pins, FILE_IGNORE_NEW_LINES) ?: [], 1) as $line) {
+        if (trim($line) === '') {
+            continue;
+        }
+        [, $image, $pushed] = array_pad(explode("\t", $line), 3, '');
+        $recorded[$image] = $pushed;
+    }
+    $GLOBALS['recordedImages'] = $recorded;
+    $images = array_keys($recorded);
+    foreach (glob($directory.'/*Dockerfile') ?: [] as $dockerfile) {
+        $stages = ['scratch' => true];
+        foreach (file($dockerfile, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+            if (preg_match('/^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i', trim($line), $match) !== 1) {
+                continue;
+            }
+            $source = $match[1];
+            if (! isset($stages[strtolower($source)])) {
+                $images[] = $source;
+            }
+            if (isset($match[2]) && $match[2] !== '') {
+                $stages[strtolower($match[2])] = true;
+            }
+        }
+    }
+    $compose = dirname($directory).'/deploy/compose.yaml';
+    if (is_file($compose)) {
+        foreach (file($compose, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+            if (preg_match('/^\s*image:\s*(\S+)/', $line, $match) !== 1) {
+                continue;
+            }
+            if (str_starts_with($match[1], 'wayofexile-web-app:')) {
+                continue;
+            }
+            $images[] = $match[1];
+        }
+    }
+    $rows = [];
+    foreach (array_unique($images) as $image) {
+        [$name, $digest] = array_pad(explode('@', $image, 2), 2, '');
+        $rows[] = ['docker', $name, $digest !== '' && isset($recorded[$image]) ? $digest : 'unpinned'];
+    }
+
+    return $rows;
+}
+
+function dockerTime(string $name, string $digest): int
+{
+    if (! str_starts_with($digest, 'sha256:')) {
+        throw new RuntimeException('image is not pinned by digest in docker/pins.tsv');
+    }
+    [$repository, $tag] = array_pad(explode(':', $name, 2), 2, '');
+    if ($tag === '' || str_contains(explode('/', $repository)[0], '.')) {
+        throw new RuntimeException('only tagged Docker Hub images are checked');
+    }
+    $repository = str_contains($repository, '/') ? $repository : 'library/'.$repository;
+    $answer = fetchJson("https://hub.docker.com/v2/repositories/{$repository}/tags/{$tag}");
+    if (($answer['digest'] ?? null) === $digest) {
+        return timestamp($answer['tag_last_pushed'] ?? null, "{$name} {$digest}");
+    }
+    foreach ($GLOBALS['recordedImages'] ?? [] as $image => $pushed) {
+        if ($image === "{$name}@{$digest}") {
+            return timestamp($pushed.'T23:59:59Z', "{$name} {$digest}");
+        }
+    }
+
+    throw new RuntimeException('no recorded date for a digest the registry no longer serves');
+}
+
 function publishedAt(string $registry, string $name, string $version): int
 {
     return match ($registry) {
         'packagist' => packagistTime($name, $version),
         'npm' => npmTime($name, $version),
+        'docker' => dockerTime($name, $version),
         default => throw new RuntimeException("unknown registry {$registry}"),
     };
 }

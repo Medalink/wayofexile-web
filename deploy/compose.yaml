@@ -1,0 +1,131 @@
+name: wayofexile-web
+
+x-app: &app
+  image: wayofexile-web-app:${WAYOFEXILE_RELEASE:-none}
+  user: www-data
+  env_file: ../.env
+  restart: unless-stopped
+  networks: [backend]
+  volumes:
+    - logs:/app/storage/logs
+
+x-after-databases: &after-databases
+  depends_on:
+    postgres: {condition: service_healthy}
+    redis: {condition: service_healthy}
+
+services:
+  postgres:
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    restart: unless-stopped
+    networks: [backend]
+    shm_size: 256mb
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?DB_ADMIN_PASSWORD is required}
+      POSTGRES_DB: ${DB_DATABASE}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=16MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - max_connections=80
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    stop_grace_period: 60s
+
+  redis:
+    image: redis:8.10.3-alpine@sha256:7958cfbb9d152f87dadfbc89f1b0b15938f0b81ff8982feb327476f4911935c3
+    restart: unless-stopped
+    networks: [backend]
+    command:
+      - redis-server
+      - --save
+      - "60"
+      - "1"
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --requirepass
+      - ${REDIS_PASSWORD}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  app-blue:
+    <<: [*app, *after-databases]
+    image: wayofexile-web-app:${BLUE_RELEASE:-none}
+    profiles: [blue]
+    stop_signal: SIGQUIT
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:9001:9000"
+
+  app-green:
+    <<: [*app, *after-databases]
+    image: wayofexile-web-app:${GREEN_RELEASE:-none}
+    profiles: [green]
+    stop_signal: SIGQUIT
+    stop_grace_period: 60s
+    ports:
+      - "127.0.0.1:9002:9000"
+
+  tools:
+    <<: [*app, *after-databases]
+    profiles: [tools]
+    restart: "no"
+
+  schedule:
+    <<: [*app, *after-databases]
+    command: ["php", "artisan", "schedule:work"]
+    stop_grace_period: 30s
+
+  registry:
+    image: registry:3.1.2@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+    restart: unless-stopped
+    networks: [backend]
+    environment:
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    ports:
+      - "127.0.0.1:5077:5000"
+    volumes:
+      - registrydata:/var/lib/registry
+
+  web:
+    image: nginx:1.31.8-alpine@sha256:fed7e14be83cbd2661a75cdc5b872d936cf155d46c327084d30b8df19ae88d72
+    restart: unless-stopped
+    network_mode: host
+    command: ["nginx", "-c", "/etc/nginx/wayofexile/nginx.conf", "-g", "daemon off;"]
+    volumes:
+      - /srv/wayofexile-web/nginx:/etc/nginx/wayofexile:ro
+      - /srv/wayofexile-web/state:/etc/nginx/state:ro
+      - /srv/wayofexile-web/tls:/etc/nginx/tls:ro
+      - /srv/wayofexile-web/public:/var/www/public:ro
+
+networks:
+  backend:
+
+volumes:
+  pgdata:
+  redisdata:
+  registrydata:
+  logs:

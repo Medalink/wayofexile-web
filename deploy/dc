@@ -1,0 +1,4 @@
+#!/bin/sh
+# docker compose wrapper for the wayofexile-web stack on the server.
+cd /srv/wayofexile-web/deploy
+exec docker compose -f compose.yaml --env-file ../.env --env-file ../.db-admin.env --env-file ../release.env "$@"

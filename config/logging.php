@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\Logging\OneLineFormatter;
 use Monolog\Handler\NullHandler;
 use Monolog\Handler\StreamHandler;
 use Monolog\Processor\PsrLogMessageProcessor;
@@ -20,6 +21,7 @@ return [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'info'),
+            'formatter' => OneLineFormatter::class,
             'replace_placeholders' => true,
         ],
         'stderr' => [
@@ -29,6 +31,7 @@ return [
             'handler_with' => [
                 'stream' => 'php://stderr',
             ],
+            'formatter' => env('LOG_STDERR_FORMATTER', OneLineFormatter::class),
             'processors' => [PsrLogMessageProcessor::class],
         ],
         'null' => [
