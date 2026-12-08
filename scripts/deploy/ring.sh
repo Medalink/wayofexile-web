@@ -153,7 +153,7 @@ check() {
   done
   {
     code=$(curl -s -o "$health_body" --max-time 30 -w '%{http_code}' "$site/api/v1/health?v=$release" || true)
-    grep -q '"status":"ok"' "$health_body" || code="$code-without-ok"
+    grep -q '"ok":true' "$health_body" || code="$code-without-ok"
     printf '%s %s\n' "$code" /api/v1/health
   } >>"$answers" &
   wait
