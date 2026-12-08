@@ -1,0 +1,178 @@
+#!/usr/bin/env php
+<?php
+
+const USER_AGENT = 'deps-age (package release age check)';
+
+$root = dirname(__DIR__);
+$days = 7;
+foreach (array_slice($argv, 1) as $argument) {
+    if (preg_match('/^--days=(\d+)$/', $argument, $match) !== 1) {
+        fwrite(STDERR, "Unknown argument: {$argument}\n");
+        exit(2);
+    }
+    $days = (int) $match[1];
+}
+
+$packages = [
+    ...composerPackages($root.'/composer.lock'),
+    ...pnpmPackages($root.'/pnpm-lock.yaml'),
+];
+
+$cachePath = $root.'/storage/deps-age/times.json';
+$cache = is_file($cachePath) ? (json_decode((string) file_get_contents($cachePath), associative: true) ?: []) : [];
+$cutoff = time() - $days * 86400;
+$young = [];
+$failed = [];
+$looked = 0;
+
+foreach ($packages as [$registry, $name, $version]) {
+    $key = "{$registry}:{$name}@{$version}";
+    if (! isset($cache[$key])) {
+        try {
+            $cache[$key] = publishedAt($registry, $name, $version);
+            $looked++;
+        } catch (RuntimeException $exception) {
+            $failed[] = "{$key}: ".$exception->getMessage();
+
+            continue;
+        }
+        if ($looked % 20 === 0) {
+            saveCache($cachePath, $cache);
+        }
+    }
+    if ($cache[$key] > $cutoff) {
+        $young[] = sprintf('%s published %s (%.1f days ago)', $key, gmdate('Y-m-d H:i', $cache[$key]).'Z', (time() - $cache[$key]) / 86400);
+    }
+}
+saveCache($cachePath, $cache);
+
+$counts = array_count_values(array_column($packages, 0));
+ksort($counts);
+echo 'Checked '.count($packages).' locked packages ('.implode(', ', array_map(fn (string $registry, int $count): string => "{$registry} {$count}", array_keys($counts), $counts))."), $looked looked up, minimum age {$days} days.\n";
+
+foreach ($young as $line) {
+    echo "TOO YOUNG  {$line}\n";
+}
+foreach ($failed as $line) {
+    echo "NO ANSWER  {$line}\n";
+}
+if ($young !== [] || $failed !== []) {
+    exit(1);
+}
+echo "deps-age: every locked package is at least {$days} days old.\n";
+
+/** @return list<array{string, string, string}> */
+function composerPackages(string $path): array
+{
+    if (! is_file($path)) {
+        return [];
+    }
+    $lock = json_decode((string) file_get_contents($path), associative: true, flags: JSON_THROW_ON_ERROR);
+    $rows = [];
+    foreach ([...($lock['packages'] ?? []), ...($lock['packages-dev'] ?? [])] as $package) {
+        $name = strtolower($package['name']);
+        $rows[] = ['packagist', $name, $package['version']];
+    }
+
+    return $rows;
+}
+
+/** @return list<array{string, string, string}> */
+function pnpmPackages(string $path): array
+{
+    if (! is_file($path)) {
+        return [];
+    }
+    $rows = [];
+    $inPackages = false;
+    foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+        if (preg_match('/^\S/', $line) === 1) {
+            $inPackages = $line === 'packages:';
+
+            continue;
+        }
+        if (! $inPackages || preg_match("/^  '?((?:@[^@\\/'\\s]+\\/)?[^@'\\s]+)@(\\d[^'(:\\s]*)'?:\\s*$/", $line, $match) !== 1) {
+            continue;
+        }
+        $rows[] = ['npm', $match[1], $match[2]];
+    }
+
+    return $rows;
+}
+
+function publishedAt(string $registry, string $name, string $version): int
+{
+    return match ($registry) {
+        'packagist' => packagistTime($name, $version),
+        'npm' => npmTime($name, $version),
+        default => throw new RuntimeException("unknown registry {$registry}"),
+    };
+}
+
+function packagistTime(string $name, string $version): int
+{
+    $document = fetchJson("https://repo.packagist.org/p2/{$name}.json");
+    $previous = [];
+    foreach ($document['packages'][$name] ?? [] as $release) {
+        $release = [...$previous, ...$release];
+        $previous = $release;
+        if (($release['version'] ?? null) === $version) {
+            return timestamp($release['time'] ?? null, "{$name} {$version}");
+        }
+    }
+
+    throw new RuntimeException('version not listed on packagist');
+}
+
+function npmTime(string $name, string $version): int
+{
+    $document = fetchJson('https://registry.npmjs.org/'.str_replace('/', '%2F', $name));
+
+    return timestamp($document['time'][$version] ?? null, "{$name} {$version}");
+}
+
+function timestamp(?string $value, string $what): int
+{
+    $time = $value === null ? false : strtotime($value);
+    if ($time === false) {
+        throw new RuntimeException("no publish time for {$what}");
+    }
+
+    return $time;
+}
+
+/** @return array<string, mixed> */
+function fetchJson(string $url): array
+{
+    $curl = curl_init($url);
+    curl_setopt_array($curl, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_USERAGENT => USER_AGENT,
+        CURLOPT_TIMEOUT => 60,
+        CURLOPT_ENCODING => '',
+        CURLOPT_HTTPHEADER => ['Accept: application/json'],
+    ]);
+    $body = curl_exec($curl);
+    $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    $error = curl_error($curl);
+    if (! is_string($body) || $status !== 200) {
+        throw new RuntimeException("{$url} answered ".($status ?: $error));
+    }
+    $decoded = json_decode($body, associative: true);
+    if (! is_array($decoded)) {
+        throw new RuntimeException("{$url} did not answer JSON");
+    }
+
+    return $decoded;
+}
+
+/** @param array<string, int> $cache */
+function saveCache(string $path, array $cache): void
+{
+    if (! is_dir(dirname($path))) {
+        mkdir(dirname($path), 0777, recursive: true);
+    }
+    ksort($cache);
+    file_put_contents($path, json_encode($cache, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+}

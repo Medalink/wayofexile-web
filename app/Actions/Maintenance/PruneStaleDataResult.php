@@ -1,0 +1,11 @@
+<?php
+
+namespace App\Actions\Maintenance;
+
+final readonly class PruneStaleDataResult
+{
+    public function __construct(
+        public int $syncLogsDeleted,
+        public int $linkCodesDeleted,
+    ) {}
+}

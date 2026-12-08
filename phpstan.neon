@@ -1,0 +1,26 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 8
+    paths:
+        - app/
+        - bootstrap/app.php
+        - database/migrations/
+        - routes/
+    tmpDir: storage/phpstan
+    parseModelCastsMethod: true
+    parallel:
+        maximumNumberOfProcesses: 8
+
+rules:
+    - WayOfExile\Analysis\Rules\ActionHttpCouplingRule
+    - WayOfExile\Analysis\Rules\FileLengthRule
+    - WayOfExile\Analysis\Rules\ForwardOnlyMigrationRule
+    - WayOfExile\Analysis\Rules\MigrationExpandOnlyRule
+    - WayOfExile\Analysis\Rules\NoBlockingInTransactionRule
+    - WayOfExile\Analysis\Rules\NoElseRule
+    - WayOfExile\Analysis\Rules\NoEnvRule
+    - WayOfExile\Analysis\Rules\RawSqlInterpolationRule
+    - WayOfExile\Analysis\Rules\ServiceShapeRule
+    - WayOfExile\Analysis\Rules\SingleHandleRule

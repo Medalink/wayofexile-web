@@ -1,0 +1,16 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "name": "wayofexile-web",
+    "private": true,
+    "type": "module",
+    "license": "GPL-3.0-only",
+    "packageManager": "pnpm@12.21.0",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite"
+    },
+    "devDependencies": {
+        "laravel-vite-plugin": "3.2.1",
+        "vite": "8.4.0"
+    }
+}
