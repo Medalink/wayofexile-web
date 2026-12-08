@@ -30,7 +30,8 @@ if ! diff -rq deploy/nginx nginx >/dev/null 2>&1; then
   nginx_changed=1
   rm -rf nginx.new nginx.old
   cp -a deploy/nginx nginx.new
-  nginx_img=$(docker inspect -f '{{.Image}}' wayofexile-web-web-1 2>/dev/null || sed -n 's/^[[:space:]]*image:[[:space:]]*\(nginx:[^[:space:]]*\).*/\1/p' deploy/compose.yaml | head -n 1)
+  nginx_img=$(docker inspect -f '{{.Image}}' wayofexile-web-web-1 2>/dev/null | tr -d '\r\n' || true)
+  [ -n "$nginx_img" ] || nginx_img=$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(nginx:[^[:space:]]*\).*/\1/p' deploy/compose.yaml | head -n 1)
   if [ -n "$nginx_img" ] && [ -f tls/origin.pem ]; then
     docker image inspect "$nginx_img" >/dev/null 2>&1 || $dc pull --quiet --policy missing web
     if ! docker run --rm --network none --entrypoint nginx \
