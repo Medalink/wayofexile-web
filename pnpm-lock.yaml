@@ -174,6 +174,16 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@fontsource-variable/martian-mono':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource-variable/sofia-sans':
+        specifier: 5.3.0
+        version: 5.3.0
+      '@fontsource-variable/sofia-sans-extra-condensed':
+        specifier: 5.3.0
+        version: 5.3.0
     devDependencies:
       laravel-vite-plugin:
         specifier: 3.2.1
@@ -183,6 +193,15 @@ importers:
         version: 8.4.0
 
 packages:
+
+  '@fontsource-variable/martian-mono@5.3.0':
+    resolution: {integrity: sha512-0wVODx9ILwNnaYC4XCuSaFRYtj1Prd89MRVaSuv2ng6zLiQkS4SepaWEPefs7vqCZS8sbEOA8jb/4F5KNMnGdg==}
+
+  '@fontsource-variable/sofia-sans-extra-condensed@5.3.0':
+    resolution: {integrity: sha512-WYzOY6O+GXeQ5j7mYP44yDMbAJlL7uJ9YucBgENcxKGuC2pOimhFDbX318W8ydtv6kUle40rrCXaAPsYFrJINg==}
+
+  '@fontsource-variable/sofia-sans@5.3.0':
+    resolution: {integrity: sha512-lVLpBgrjxSMjrrBF70Jr9qBLdFac5tDAvVn9oHlS+vAaVyhUN6dWmr0nNjWzwTh6tYIECP45h4zDfllQbXtqtA==}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -480,6 +499,12 @@ packages:
         optional: true
 
 snapshots:
+
+  '@fontsource-variable/martian-mono@5.3.0': {}
+
+  '@fontsource-variable/sofia-sans-extra-condensed@5.3.0': {}
+
+  '@fontsource-variable/sofia-sans@5.3.0': {}
 
   '@oxc-project/types@0.160.0': {}
 

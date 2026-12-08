@@ -54,6 +54,22 @@ final class Format
         return $trimmed;
     }
 
+    public static function classColor(?string $className): string
+    {
+        $key = strtolower(trim((string) $className));
+
+        return match ($key) {
+            'warrior', 'marauder', 'titan', 'warbringer', 'smith of kitava' => '#e07a52',
+            'ranger', 'deadeye', 'pathfinder' => '#7ccf8f',
+            'witch', 'infernalist', 'blood mage', 'lich' => '#a79bf5',
+            'sorceress', 'stormweaver', 'chronomancer' => '#5cc8ee',
+            'mercenary', 'witchhunter', 'gemling legionnaire', 'tactician' => '#d9b25f',
+            'monk', 'invoker', 'acolyte of chayula' => '#5ce6d0',
+            'huntress', 'amazon', 'ritualist' => '#f09a4e',
+            default => '#00d4ff',
+        };
+    }
+
     /**
      * @param  list<array<string, mixed>>  $bonuses
      * @return array<string, list<array<string, mixed>>>

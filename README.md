@@ -1,6 +1,6 @@
 # Way of Exile Web
 
-Companion website and opt-in sync API for [Way of Exile](https://github.com/Medalink/wayofexile-app), the Path of Exile 2 desktop companion and overlay.
+Companion website and opt-in sync API for [Way of Exile](https://github.com/Medalink/wayofexile-app), the Path of Exile 2 desktop companion and overlay. Built on Laravel 13, PHP 8.5, PostgreSQL 18, and the Scarlet design system with Way of Exile Path color tokens.
 
 ## Sync API (`/api/v1`)
 

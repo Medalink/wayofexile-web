@@ -6,6 +6,8 @@
     use App\Enums\UploadGroup;
     use App\Support\Format;
 
+    $clsColor = Format::classColor($character->class_name);
+    $levelPct = min(100, max(1, (int) ($character->level ?? 1)));
     $sharesSessions = $character->sharesGroup(UploadGroup::Sessions);
     $sharesAreas = $character->sharesGroup(UploadGroup::Areas);
     $sharesLevels = $character->sharesGroup(UploadGroup::Levels);
@@ -18,145 +20,164 @@
     $bonuses = $sharesRewards && is_array($character->campaign_bonuses) ? $character->campaign_bonuses : [];
     $groupedBonuses = Format::groupBonuses($bonuses);
     $levelTimes = $sharesLevels && is_array($character->level_times) ? $character->level_times : [];
+
+    $tiles = [];
+    if ($sharesSessions) {
+        $tiles[] = ['label' => 'Session time', 'value' => Format::duration($character->session_secs), 'sub' => $character->load_secs !== null ? number_format($character->load_secs, 1).'s loading' : 'Current session'];
+    }
+    if ($sharesLevels) {
+        $tiles[] = ['label' => 'XP per hour', 'value' => Format::xpRate($character->xp_per_hour), 'sub' => count($levelTimes).' level splits'];
+    }
+    if ($sharesAreas) {
+        $tiles[] = ['label' => 'Waystone maps', 'value' => number_format($character->maps_completed ?? 0), 'sub' => count($mapRuns).' recent runs'];
+        $tiles[] = ['label' => 'Average map clear', 'value' => Format::duration($character->map_avg_secs), 'sub' => 'Completed maps'];
+    }
+    if ($sharesDeaths) {
+        $tiles[] = ['label' => 'Deaths', 'value' => number_format($character->deaths ?? 0), 'sub' => 'Recorded total'];
+    }
+    if ($sharesRewards && $bonuses !== []) {
+        $tiles[] = ['label' => 'Campaign bonuses', 'value' => $character->earnedBonusesCount().' / '.$character->totalBonusesCount(), 'sub' => 'Permanent stops'];
+    }
 @endphp
 
 @section('content')
-    <section class="wox-page-head">
-        <div>
-            <h1>{{ $character->name }}</h1>
-            <div class="wox-badges" style="margin-block-start: 10px;">
-                @if($character->class_name)
-                    <span class="wox-pill">{{ $character->class_name }}</span>
-                @endif
-                @if($character->level !== null)
-                    <span class="wox-pill wox-mono">Level {{ $character->level }}</span>
-                @endif
-                @if($sharesAreas && $character->area_name)
-                    <span class="wox-pill">{{ $character->area_name }}</span>
-                @endif
-                @if($character->patch)
-                    <span class="wox-pill wox-mono">Patch {{ $character->patch }}</span>
-                @endif
-                @if($character->install->account_name)
-                    <span class="wox-pill wox-pill-active" title="Self-reported display label">Label: {{ $character->install->account_name }} (unverified)</span>
-                @endif
-            </div>
-        </div>
-        <div class="sd-actions">
-            <a class="sd-btn" href="{{ route('home') }}">All characters</a>
-            <a class="sd-btn sd-btn-ghost" href="{{ url('/api/v1/public/characters/'.$character->slug) }}">JSON</a>
-        </div>
-    </section>
+<div class="wrap ch-wrap" style="--cls: {{ $clsColor }}">
+    <section aria-labelledby="ch-name">
+        <h1 id="ch-name" class="sc-name">{{ $character->name }}</h1>
+        <p class="ch-line">
+            @if($character->level !== null)
+                <span>Level {{ $character->level }}</span>
+            @endif
+            @if($character->class_name)
+                <span>{{ $character->class_name }}</span>
+            @endif
+            @if($sharesAreas && $character->area_name)
+                <span>· {{ $character->area_name }}</span>
+            @endif
+            @if($character->patch)
+                <span>· Patch {{ $character->patch }}</span>
+            @endif
+            @if($character->install->account_name)
+                <span class="sc-chip active" title="Self-reported display label">Label: {{ $character->install->account_name }} (unverified)</span>
+            @endif
+            <span>· <a href="{{ url('/api/v1/public/characters/'.$character->slug) }}">JSON</a></span>
+            <span>· <a href="{{ route('home') }}">All characters</a></span>
+        </p>
 
-    <section class="wox-stats" aria-label="Character summary">
-        @if($sharesSessions)
-            <div class="wox-stat">
-                <span class="wox-stat-label">Session time</span>
-                <span class="wox-stat-value">{{ Format::duration($character->session_secs) }}</span>
+        @if($character->level !== null)
+            <div class="sc-rule100" style="--at: {{ $levelPct }}%" aria-hidden="true">
+                <i></i>
+                <u></u>
+                <span style="left: 0%">1</span>
+                <span style="left: 25%">25</span>
+                <span style="left: 50%">50</span>
+                <span style="left: 65%">65</span>
+                <span style="left: 80%">80</span>
+                <span style="left: 100%">100</span>
             </div>
         @endif
-        @if($sharesLevels)
-            <div class="wox-stat">
-                <span class="wox-stat-label">XP per hour</span>
-                <span class="wox-stat-value">{{ Format::xpRate($character->xp_per_hour) }}</span>
+
+        @if($tiles !== [])
+            <div class="sc-grid" style="--cols: {{ min(count($tiles), 6) }}; margin-top: 28px;">
+                @foreach($tiles as $tile)
+                    <div class="sc-tile">
+                        <span class="sc-label">{{ $tile['label'] }}</span>
+                        <span class="sc-num">{{ $tile['value'] }}</span>
+                        <span class="sc-sub">{{ $tile['sub'] }}</span>
+                    </div>
+                @endforeach
             </div>
+        @endif
+    </section>
+
+    <nav class="sc-secnav" aria-label="Character sections">
+        @if($build !== null)
+            <a href="#build">Build</a>
         @endif
         @if($sharesAreas)
-            <div class="wox-stat">
-                <span class="wox-stat-label">Waystone maps</span>
-                <span class="wox-stat-value">{{ number_format($character->maps_completed ?? 0) }}</span>
-            </div>
-            <div class="wox-stat">
-                <span class="wox-stat-label">Average map clear</span>
-                <span class="wox-stat-value">{{ Format::duration($character->map_avg_secs) }}</span>
-            </div>
+            <a href="#maps">Waystone maps</a>
         @endif
-        @if($sharesDeaths)
-            <div class="wox-stat">
-                <span class="wox-stat-label">Deaths</span>
-                <span class="wox-stat-value">{{ number_format($character->deaths ?? 0) }}</span>
-            </div>
+        @if($sharesRewards)
+            <a href="#bonuses">Campaign bonuses</a>
         @endif
-        @if($sharesRewards && $bonuses !== [])
-            <div class="wox-stat">
-                <span class="wox-stat-label">Campaign bonuses</span>
-                <span class="wox-stat-value">{{ $character->earnedBonusesCount() }} / {{ $character->totalBonusesCount() }}</span>
-            </div>
+        @if($sharesLevels && $levelTimes !== [])
+            <a href="#levels">Level splits</a>
         @endif
-    </section>
+        <a href="#groups">Sync groups</a>
+    </nav>
 
     @if($build !== null)
-        <section class="wox-panel">
-            <div class="wox-panel-head">
-                <h2>Active build</h2>
+        <section class="sc-sec" id="build" aria-labelledby="h-build">
+            <div class="sc-sec-head">
+                <h2 id="h-build">Active build</h2>
                 @if($buildUrl !== null)
-                    <a class="sd-btn sd-btn-sm" href="{{ $buildUrl }}" target="_blank" rel="noopener noreferrer">Open source guide</a>
+                    <a class="sc-btn quiet small" href="{{ $buildUrl }}" target="_blank" rel="noopener noreferrer">Open source guide</a>
                 @endif
             </div>
-            <div class="wox-panel-body">
-                <div class="wox-badges" style="margin-block-end: 12px;">
-                    <strong style="font-size: 1.125rem;">{{ (string) ($build['name'] ?? 'Unnamed build') }}</strong>
-                    @if(! empty($build['ascendancy']))
-                        <span class="wox-pill">{{ (string) $build['ascendancy'] }}</span>
-                    @endif
-                    @if(! empty($build['format']))
-                        <span class="wox-pill wox-mono">{{ strtoupper((string) $build['format']) }}</span>
-                    @endif
+            <div class="sc-panel ch-build-card">
+                <div>
+                    <div class="ch-build-name">{{ (string) ($build['name'] ?? 'Unnamed build') }}</div>
+                    <div class="ch-build-meta">
+                        @if(! empty($build['ascendancy']))
+                            <span class="sc-chip">{{ (string) $build['ascendancy'] }}</span>
+                        @endif
+                        @if(! empty($build['format']))
+                            <span class="sc-chip">{{ strtoupper((string) $build['format']) }}</span>
+                        @endif
+                        @if(! empty($build['author']))
+                            <span class="sc-chip">Author: {{ (string) $build['author'] }}</span>
+                        @endif
+                    </div>
                 </div>
-                <div class="wox-badges">
-                    @if(! empty($build['author']))
-                        <span class="wox-pill">Author: {{ (string) $build['author'] }}</span>
-                    @endif
-                    <span class="wox-pill wox-mono">{{ (int) ($build['skillCount'] ?? 0) }} skills</span>
-                    <span class="wox-pill wox-mono">{{ (int) ($build['itemCount'] ?? 0) }} items</span>
-                    <span class="wox-pill wox-mono">{{ (int) ($build['passiveCount'] ?? 0) }} passives</span>
+                <div class="ch-chips">
+                    <span class="sc-chip">{{ (int) ($build['skillCount'] ?? 0) }} skills</span>
+                    <span class="sc-chip">{{ (int) ($build['itemCount'] ?? 0) }} items</span>
+                    <span class="sc-chip">{{ (int) ($build['passiveCount'] ?? 0) }} passives</span>
                 </div>
             </div>
         </section>
     @endif
 
     @if($sharesAreas)
-        <section class="wox-panel">
-            <div class="wox-panel-head">
-                <h2>Endgame Waystone map runs</h2>
-                <span class="wox-pill wox-mono">{{ count($mapRuns) }} recorded</span>
+        <section class="sc-sec" id="maps" aria-labelledby="h-maps">
+            <div class="sc-sec-head">
+                <h2 id="h-maps">Endgame Waystone map runs</h2>
+                <span class="sc-mono">{{ count($mapRuns) }} recorded</span>
             </div>
             @if($mapRuns === [])
-                <div class="wox-empty">
-                    <p>No Waystone map runs recorded yet.</p>
-                </div>
+                <p class="sc-empty">No Waystone map runs recorded yet.</p>
             @else
-                <div class="wox-table-wrap">
-                    <table class="wox-table">
+                <div class="scroll-x">
+                    <table class="data">
                         <thead>
                         <tr>
-                            <th>Map</th>
-                            <th>Tier</th>
-                            <th>Area level</th>
-                            <th>Duration</th>
-                            <th>Portals</th>
+                            <th scope="col">Map</th>
+                            <th scope="col" class="n">Tier</th>
+                            <th scope="col" class="n">Area level</th>
+                            <th scope="col" class="n">Duration</th>
+                            <th scope="col" class="n">Portals</th>
                             @if($sharesDeaths)
-                                <th>Deaths</th>
+                                <th scope="col" class="n">Deaths</th>
                             @endif
-                            <th>State</th>
+                            <th scope="col" class="n">State</th>
                         </tr>
                         </thead>
                         <tbody>
                         @foreach($mapRuns as $run)
                             <tr>
-                                <td>{{ (string) ($run['areaName'] ?? $run['areaId'] ?? '--') }}</td>
-                                <td class="wox-mono">T{{ (int) ($run['tier'] ?? 0) }}</td>
-                                <td class="wox-mono">{{ (int) ($run['areaLevel'] ?? 0) }}</td>
-                                <td class="wox-mono">{{ Format::duration(isset($run['secs']) ? (int) $run['secs'] : null) }}</td>
-                                <td class="wox-mono">{{ (int) ($run['portals'] ?? 0) }}</td>
+                                <td><b>{{ (string) ($run['areaName'] ?? $run['areaId'] ?? '--') }}</b></td>
+                                <td class="n sc-mono">T{{ (int) ($run['tier'] ?? 0) }}</td>
+                                <td class="n sc-mono">{{ (int) ($run['areaLevel'] ?? 0) }}</td>
+                                <td class="n sc-mono">{{ Format::duration(isset($run['secs']) ? (int) $run['secs'] : null) }}</td>
+                                <td class="n sc-mono">{{ (int) ($run['portals'] ?? 0) }}</td>
                                 @if($sharesDeaths)
-                                    <td class="wox-mono">{{ (int) ($run['deaths'] ?? 0) }}</td>
+                                    <td class="n sc-mono">{{ (int) ($run['deaths'] ?? 0) }}</td>
                                 @endif
-                                <td>
+                                <td class="n">
                                     @if(! empty($run['active']))
-                                        <span class="wox-pill wox-pill-active">In progress</span>
+                                        <span class="sc-chip active">In progress</span>
                                     @else
-                                        <span class="wox-pill">Completed</span>
+                                        <span class="sc-chip">Completed</span>
                                     @endif
                                 </td>
                             </tr>
@@ -169,27 +190,41 @@
     @endif
 
     @if($sharesRewards)
-        <section class="wox-panel">
-            <div class="wox-panel-head">
-                <h2>Permanent campaign bonuses</h2>
-                <span class="wox-pill wox-mono">{{ $character->earnedBonusesCount() }} / {{ $character->totalBonusesCount() }} earned</span>
+        <section class="sc-sec" id="bonuses" aria-labelledby="h-bonuses">
+            <div class="sc-sec-head">
+                <h2 id="h-bonuses">Permanent campaign bonuses</h2>
+                <span class="sc-mono">{{ $character->earnedBonusesCount() }} / {{ $character->totalBonusesCount() }} earned</span>
             </div>
+
             @if($groupedBonuses === [])
-                <div class="wox-empty">
-                    <p>No campaign bonus stops recorded yet.</p>
-                </div>
+                <p class="sc-empty">No campaign bonus stops recorded yet.</p>
             @else
+                <div class="sc-bars" style="margin-bottom: 24px;">
+                    @foreach($groupedBonuses as $act => $rows)
+                        @php
+                            $actEarned = count(array_filter($rows, static fn (array $r): bool => ($r['status'] ?? null) === 'earned'));
+                            $actTotal = max(1, count($rows));
+                            $actPct = (int) round(($actEarned / $actTotal) * 100);
+                        @endphp
+                        <div class="row">
+                            <span>{{ $act }}</span>
+                            <b class="sc-mono">{{ $actEarned }} / {{ count($rows) }}</b>
+                            <i style="--w: {{ $actPct }}%; --c: {{ $actEarned === count($rows) ? 'var(--good)' : 'var(--accent)' }}"></i>
+                        </div>
+                    @endforeach
+                </div>
+
                 @foreach($groupedBonuses as $act => $rows)
-                    <div class="wox-group-heading">{{ $act }}</div>
-                    <div class="wox-table-wrap">
-                        <table class="wox-table">
+                    <h3 class="ch-act-head">{{ $act }}</h3>
+                    <div class="scroll-x">
+                        <table class="data">
                             <thead>
                             <tr>
-                                <th>Area</th>
-                                <th>Level</th>
-                                <th>Reward</th>
-                                <th>Boss</th>
-                                <th>Status</th>
+                                <th scope="col">Area</th>
+                                <th scope="col" class="n">Level</th>
+                                <th scope="col">Reward</th>
+                                <th scope="col">Boss</th>
+                                <th scope="col" class="n">Status</th>
                             </tr>
                             </thead>
                             <tbody>
@@ -197,16 +232,16 @@
                                 @php($status = (string) ($bonus['status'] ?? 'upcoming'))
                                 <tr>
                                     <td>{{ (string) ($bonus['areaName'] ?? '--') }}</td>
-                                    <td class="wox-mono">{{ (int) ($bonus['level'] ?? 0) }}</td>
+                                    <td class="n sc-mono">{{ (int) ($bonus['level'] ?? 0) }}</td>
                                     <td>{{ (string) ($bonus['reward'] ?? '--') }}</td>
                                     <td>{{ ! empty($bonus['boss']) ? (string) $bonus['boss'] : '--' }}</td>
-                                    <td>
+                                    <td class="n">
                                         @if($status === 'earned')
-                                            <span class="wox-pill wox-pill-earned">Earned</span>
+                                            <span class="sc-chip earned">Earned</span>
                                         @elseif($status === 'missed')
-                                            <span class="wox-pill wox-pill-missed">Missed</span>
+                                            <span class="sc-chip missed">Missed</span>
                                         @else
-                                            <span class="wox-pill">Upcoming</span>
+                                            <span class="sc-chip">Upcoming</span>
                                         @endif
                                     </td>
                                 </tr>
@@ -220,32 +255,32 @@
     @endif
 
     @if($sharesLevels && $levelTimes !== [])
-        <section class="wox-panel">
-            <div class="wox-panel-head">
-                <h2>Level splits</h2>
-                <span class="wox-pill wox-mono">{{ count($levelTimes) }} levels</span>
+        <section class="sc-sec" id="levels" aria-labelledby="h-levels">
+            <div class="sc-sec-head">
+                <h2 id="h-levels">Level splits</h2>
+                <span class="sc-mono">{{ count($levelTimes) }} levels</span>
             </div>
-            <div class="wox-table-wrap">
-                <table class="wox-table">
+            <div class="scroll-x">
+                <table class="data">
                     <thead>
                     <tr>
-                        <th>Level</th>
-                        <th>Duration</th>
+                        <th scope="col">Level</th>
+                        <th scope="col" class="n">Duration</th>
                         @if($sharesDeaths)
-                            <th>Deaths</th>
+                            <th scope="col" class="n">Deaths</th>
                         @endif
-                        <th>State</th>
+                        <th scope="col" class="n">State</th>
                     </tr>
                     </thead>
                     <tbody>
                     @foreach($levelTimes as $split)
                         <tr>
-                            <td class="wox-mono">{{ (int) ($split['level'] ?? 0) }}</td>
-                            <td class="wox-mono">{{ Format::duration(isset($split['secs']) ? (int) $split['secs'] : null) }}</td>
+                            <td class="sc-mono">Lv {{ (int) ($split['level'] ?? 0) }}</td>
+                            <td class="n sc-mono">{{ Format::duration(isset($split['secs']) ? (int) $split['secs'] : null) }}</td>
                             @if($sharesDeaths)
-                                <td class="wox-mono">{{ (int) ($split['deaths'] ?? 0) }}</td>
+                                <td class="n sc-mono">{{ (int) ($split['deaths'] ?? 0) }}</td>
                             @endif
-                            <td>{{ ! empty($split['done']) ? 'Complete' : 'Current' }}</td>
+                            <td class="n">{{ ! empty($split['done']) ? 'Complete' : 'Current' }}</td>
                         </tr>
                     @endforeach
                     </tbody>
@@ -254,17 +289,18 @@
         </section>
     @endif
 
-    <section class="wox-panel">
-        <div class="wox-panel-head">
-            <h2>Shared sync groups</h2>
-            <span class="wox-mono sd-subtle">Last synced {{ $character->last_synced_at?->toIso8601String() ?? '--' }}</span>
+    <section class="sc-sec" id="groups" aria-labelledby="h-groups">
+        <div class="sc-sec-head">
+            <h2 id="h-groups">Shared sync groups</h2>
+            <span class="sc-mono">Last synced {{ $character->last_synced_at?->toIso8601String() ?? '--' }}</span>
         </div>
-        <div class="wox-panel-body">
-            <div class="wox-badges">
-                @foreach($character->shared_groups as $groupKey)
-                    <span class="wox-pill wox-mono">{{ $groupKey }}</span>
-                @endforeach
-            </div>
+        <div class="ch-chips">
+            @forelse($character->shared_groups as $groupKey)
+                <span class="sc-chip">{{ $groupKey }}</span>
+            @empty
+                <span class="sc-note">No optional groups currently shared.</span>
+            @endforelse
         </div>
     </section>
+</div>
 @endsection

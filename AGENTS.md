@@ -4,7 +4,7 @@ The companion website and `/api/v1/` sync API for the Way of Exile Path of Exile
 
 ## Stack
 
-PHP `^8.5`, Laravel `^13`, PostgreSQL 18, pnpm + Vite + Tailwind 4 + Signal Design v1.5.23 (`public/signal/`).
+PHP `^8.5`, Laravel `^13`, PostgreSQL 18, pnpm + Vite + Scarlet design system (`Sofia Sans Extra Condensed`, `Sofia Sans`, `Martian Mono`) with Way of Exile Path color tokens.
 
 ## Rules
 

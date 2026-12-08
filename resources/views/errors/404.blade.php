@@ -1,17 +1,15 @@
 @extends('layouts.app')
 
-@section('title', 'Not Found - Way of Exile')
+@section('title', 'Not found - Way of Exile')
 
 @section('content')
-    <section class="wox-panel">
-        <div class="wox-panel-head">
-            <h2>Page not found</h2>
-        </div>
-        <div class="wox-empty">
-            <p>The character or page you requested does not exist.</p>
-            <div class="sd-actions">
-                <a class="sd-btn sd-btn-primary" href="{{ route('home') }}">Return to characters</a>
-            </div>
-        </div>
+<div class="wrap" style="padding-bottom: 64px;">
+    <section class="page-head">
+        <h1>Page not found</h1>
+        <p>The character or page you requested does not exist.</p>
     </section>
+    <div style="margin-top: 24px;">
+        <a class="sc-btn" href="{{ route('home') }}">Return to characters</a>
+    </div>
+</div>
 @endsection

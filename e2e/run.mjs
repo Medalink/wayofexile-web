@@ -511,6 +511,10 @@ async function run() {
         assert.equal(areaSearch.status, 200);
         assert.equal(areaSearch.json.characters.length, 0);
 
+        const homeAfterScrub = await (await fetch(base + '/')).text();
+        assert.ok(!homeAfterScrub.includes('Rustbowl'), 'home page leaked or fabricated disabled area');
+        assert.ok(!homeAfterScrub.includes('Oasis'), 'home page leaked disabled sibling area');
+
         const clearAll = await apiReq(base, '/api/v1/upload/sync', {
             method: 'POST',
             headers: authHeaders(),
