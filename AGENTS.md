@@ -4,7 +4,7 @@ The companion website and `/api/v1/` sync API for the Way of Exile Path of Exile
 
 ## Stack
 
-PHP `^8.5`, Laravel `^13`, PostgreSQL 18, pnpm + Vite + Scarlet design system (`Sofia Sans Extra Condensed`, `Sofia Sans`, `Martian Mono`) with Way of Exile Path color tokens.
+PHP `^8.5`, Laravel `^13`, PostgreSQL 18, pnpm + Vite + Signal design system (vendored in `public/vendor/signal/`, `data-theme="ink"`) with zone art from the desktop app in `public/art/zones/`.
 
 ## Rules
 

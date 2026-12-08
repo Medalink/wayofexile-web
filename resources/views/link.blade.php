@@ -28,7 +28,7 @@
                 <label for="code">Link code</label>
                 <input
                     id="code"
-                    class="sc-field"
+                    class="field"
                     name="code"
                     type="text"
                     required
@@ -43,7 +43,7 @@
                 <label for="account_name">Display label (self-reported)</label>
                 <input
                     id="account_name"
-                    class="sc-field"
+                    class="field"
                     name="account_name"
                     type="text"
                     required
@@ -54,28 +54,28 @@
             </div>
 
             <div class="gate-actions">
-                <button class="sc-btn" type="submit">Link desktop app</button>
-                <a class="sc-btn quiet" href="{{ route('home') }}">Cancel</a>
+                <button class="btn" type="submit">Link desktop app</button>
+                <a class="btn" data-quiet href="{{ route('home') }}">Cancel</a>
             </div>
         </form>
 
-        <p class="sc-note">
+        <p class="note">
             Codes work once and expire in {{ (int) config('wayofexile.link_code_ttl_minutes', 15) }} minutes. Display labels are self-reported and shown as unverified. You can unlink your install from Settings at any time.
         </p>
     </div>
 
     <div class="gate-stage" aria-hidden="true">
         <svg viewBox="0 0 560 400" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <g stroke="rgba(255,255,255,0.06)" stroke-width="1">
+            <g class="gate-grid">
                 <path d="M0 80H560M0 160H560M0 240H560M0 320H560"/>
                 <path d="M80 0V400M160 0V400M240 0V400M320 0V400M400 0V400M480 0V400"/>
             </g>
-            <g stroke="rgba(0,212,255,0.34)" stroke-width="1.6">
+            <g class="gate-route">
                 <path d="M74 292L164 234L248 258L326 172L424 196L492 108"/>
                 <path d="M164 234L214 148L326 172" stroke-dasharray="4 4"/>
                 <path d="M248 258L348 286L424 196" stroke-dasharray="4 4"/>
             </g>
-            <g fill="#1b1b1f" stroke="#8a8a93" stroke-width="1.8">
+            <g class="gate-node">
                 <circle cx="74" cy="292" r="7"/>
                 <circle cx="164" cy="234" r="8"/>
                 <circle cx="214" cy="148" r="6"/>
@@ -83,11 +83,9 @@
                 <circle cx="348" cy="286" r="6"/>
                 <circle cx="424" cy="196" r="8"/>
             </g>
-            <g>
-                <rect x="319" y="165" width="14" height="14" transform="rotate(45 326 172)" fill="#00d4ff"/>
-                <circle cx="492" cy="108" r="10" fill="rgba(0,212,255,0.2)" stroke="#00d4ff" stroke-width="2"/>
-                <circle cx="492" cy="108" r="4" fill="#f0f1f3"/>
-            </g>
+            <rect class="gate-mark" x="319" y="165" width="14" height="14" transform="rotate(45 326 172)"/>
+            <circle class="gate-ring" cx="492" cy="108" r="10"/>
+            <circle class="gate-core" cx="492" cy="108" r="4"/>
         </svg>
     </div>
 </div>

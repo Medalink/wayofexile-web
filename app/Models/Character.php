@@ -101,17 +101,27 @@ final class Character extends Model
 
     public function earnedBonusesCount(): int
     {
-        if (! $this->sharesGroup(UploadGroup::Rewards) || ! is_array($this->campaign_bonuses)) {
-            return 0;
+        return $this->bonusesWithStatus('earned');
+    }
+
+    public function missedBonusesCount(): int
+    {
+        return $this->bonusesWithStatus('missed');
+    }
+
+    /** @return array<string, mixed>|null */
+    public function activeMapRun(): ?array
+    {
+        if (! $this->sharesGroup(UploadGroup::Areas) || ! is_array($this->map_runs)) {
+            return null;
         }
-        $earned = 0;
-        foreach ($this->campaign_bonuses as $bonus) {
-            if (($bonus['status'] ?? null) === 'earned') {
-                $earned++;
+        foreach ($this->map_runs as $run) {
+            if (! empty($run['active'])) {
+                return $run;
             }
         }
 
-        return $earned;
+        return null;
     }
 
     public function totalBonusesCount(): int
@@ -219,6 +229,21 @@ final class Character extends Model
         }
 
         return $detail;
+    }
+
+    private function bonusesWithStatus(string $status): int
+    {
+        if (! $this->sharesGroup(UploadGroup::Rewards) || ! is_array($this->campaign_bonuses)) {
+            return 0;
+        }
+        $count = 0;
+        foreach ($this->campaign_bonuses as $bonus) {
+            if (($bonus['status'] ?? null) === $status) {
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     /**

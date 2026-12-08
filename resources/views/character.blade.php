@@ -3,302 +3,208 @@
 @section('title', $character->name.' - Way of Exile')
 
 @php
-    use App\Enums\UploadGroup;
-    use App\Support\Format;
+    use App\Support\PathPin;
 
-    $clsColor = Format::classColor($character->class_name);
-    $levelPct = min(100, max(1, (int) ($character->level ?? 1)));
-    $sharesSessions = $character->sharesGroup(UploadGroup::Sessions);
-    $sharesAreas = $character->sharesGroup(UploadGroup::Areas);
-    $sharesLevels = $character->sharesGroup(UploadGroup::Levels);
-    $sharesDeaths = $character->sharesGroup(UploadGroup::Deaths);
-    $sharesRewards = $character->sharesGroup(UploadGroup::Rewards);
-    $sharesBuilds = $character->sharesGroup(UploadGroup::Builds);
-    $build = $sharesBuilds && is_array($character->build_summary) ? $character->build_summary : null;
-    $buildUrl = $build !== null ? Format::safeHttpsUrl($build['sourceUrl'] ?? null) : null;
-    $mapRuns = $sharesAreas && is_array($character->map_runs) ? $character->map_runs : [];
-    $bonuses = $sharesRewards && is_array($character->campaign_bonuses) ? $character->campaign_bonuses : [];
-    $groupedBonuses = Format::groupBonuses($bonuses);
-    $levelTimes = $sharesLevels && is_array($character->level_times) ? $character->level_times : [];
-
-    $tiles = [];
-    if ($sharesSessions) {
-        $tiles[] = ['label' => 'Session time', 'value' => Format::duration($character->session_secs), 'sub' => $character->load_secs !== null ? number_format($character->load_secs, 1).'s loading' : 'Current session'];
-    }
-    if ($sharesLevels) {
-        $tiles[] = ['label' => 'XP per hour', 'value' => Format::xpRate($character->xp_per_hour), 'sub' => count($levelTimes).' level splits'];
-    }
-    if ($sharesAreas) {
-        $tiles[] = ['label' => 'Waystone maps', 'value' => number_format($character->maps_completed ?? 0), 'sub' => count($mapRuns).' recent runs'];
-        $tiles[] = ['label' => 'Average map clear', 'value' => Format::duration($character->map_avg_secs), 'sub' => 'Completed maps'];
-    }
-    if ($sharesDeaths) {
-        $tiles[] = ['label' => 'Deaths', 'value' => number_format($character->deaths ?? 0), 'sub' => 'Recorded total'];
-    }
-    if ($sharesRewards && $bonuses !== []) {
-        $tiles[] = ['label' => 'Campaign bonuses', 'value' => $character->earnedBonusesCount().' / '.$character->totalBonusesCount(), 'sub' => 'Permanent stops'];
-    }
+    $url = route('characters.show', $character->slug);
+    $pins = $profile->level !== null ? [new PathPin($character->name, $url, $profile->level, $profile->color)] : [];
+    $earned = $character->earnedBonusesCount();
+    $missed = $character->missedBonusesCount();
 @endphp
 
 @section('content')
-<div class="wrap ch-wrap" style="--cls: {{ $clsColor }}">
-    <section aria-labelledby="ch-name">
-        <h1 id="ch-name" class="sc-name">{{ $character->name }}</h1>
-        <p class="ch-line">
-            @if($character->level !== null)
-                <span>Level {{ $character->level }}</span>
-            @endif
-            @if($character->class_name)
-                <span>{{ $character->class_name }}</span>
-            @endif
-            @if($sharesAreas && $character->area_name)
-                <span>· {{ $character->area_name }}</span>
-            @endif
-            @if($character->patch)
-                <span>· Patch {{ $character->patch }}</span>
-            @endif
-            @if($character->install->account_name)
-                <span class="sc-chip active" title="Self-reported display label">Label: {{ $character->install->account_name }} (unverified)</span>
-            @endif
-            <span>· <a href="{{ url('/api/v1/public/characters/'.$character->slug) }}">JSON</a></span>
-            <span>· <a href="{{ route('home') }}">All characters</a></span>
-        </p>
-
-        @if($character->level !== null)
-            <div class="sc-rule100" style="--at: {{ $levelPct }}%" aria-hidden="true">
-                <i></i>
-                <u></u>
-                <span style="left: 0%">1</span>
-                <span style="left: 25%">25</span>
-                <span style="left: 50%">50</span>
-                <span style="left: 65%">65</span>
-                <span style="left: 80%">80</span>
-                <span style="left: 100%">100</span>
-            </div>
-        @endif
-
-        @if($tiles !== [])
-            <div class="sc-grid" style="--cols: {{ min(count($tiles), 6) }}; margin-top: 28px;">
-                @foreach($tiles as $tile)
-                    <div class="sc-tile">
-                        <span class="sc-label">{{ $tile['label'] }}</span>
-                        <span class="sc-num">{{ $tile['value'] }}</span>
-                        <span class="sc-sub">{{ $tile['sub'] }}</span>
-                    </div>
+<section class="cx-stage art" style="--cls: {{ $profile->color }}; background-image: url({{ $profile->artUrl }})" aria-labelledby="ch-name">
+    <div class="wrap">
+        <b class="numeral">{{ $profile->level ?? '--' }}</b>
+        <div>
+            <h1 id="ch-name" class="cx-name">{{ $character->name }}</h1>
+            <p class="cx-line">
+                <i class="cls"></i>
+                @if($character->class_name)
+                    <b>{{ $character->class_name }}</b>
+                @endif
+                @if($profile->areaName)
+                    <span>{{ $profile->areaName }}</span>
+                @endif
+                @if($profile->tierLine)
+                    <span class="muted">{{ $profile->tierLine }}</span>
+                @endif
+                @if($character->patch)
+                    <span class="muted">Patch {{ $character->patch }}</span>
+                @endif
+            </p>
+            <p class="cx-links">
+                @if($character->install->account_name)
+                    <span class="chip" data-tone="accent" title="Self-reported display label">Label: {{ $character->install->account_name }} (unverified)</span>
+                @endif
+                <a href="{{ url('/api/v1/public/characters/'.$character->slug) }}">JSON</a>
+                <a href="{{ route('home') }}">All characters</a>
+            </p>
+        </div>
+        @if($profile->figures !== [])
+            <div class="figs">
+                @foreach($profile->figures as $figure)
+                    <div class="fig"><span>{{ $figure['label'] }}</span><b>{{ $figure['value'] }}</b></div>
                 @endforeach
             </div>
         @endif
+    </div>
+</section>
+
+<div class="wrap cx-body" style="--cls: {{ $profile->color }}">
+    <section class="sec sec-first" aria-label="Path to level 100" style="--acts-h: 132px">
+        @include('partials.path', ['pins' => $pins, 'level' => $profile->level, 'compact' => true])
     </section>
 
-    <nav class="sc-secnav" aria-label="Character sections">
-        @if($build !== null)
-            <a href="#build">Build</a>
-        @endif
-        @if($sharesAreas)
-            <a href="#maps">Waystone maps</a>
-        @endif
-        @if($sharesRewards)
+    <nav class="secnav" aria-label="Character sections">
+        @if($profile->sharesRewards)
             <a href="#bonuses">Campaign bonuses</a>
         @endif
-        @if($sharesLevels && $levelTimes !== [])
+        @if($profile->sharesAreas)
+            <a href="#maps">Waystone maps</a>
+        @endif
+        @if($profile->splits !== [])
             <a href="#levels">Level splits</a>
+        @endif
+        @if($profile->build !== null)
+            <a href="#build">Build</a>
         @endif
         <a href="#groups">Sync groups</a>
     </nav>
 
-    @if($build !== null)
-        <section class="sc-sec" id="build" aria-labelledby="h-build">
-            <div class="sc-sec-head">
-                <h2 id="h-build">Active build</h2>
-                @if($buildUrl !== null)
-                    <a class="sc-btn quiet small" href="{{ $buildUrl }}" target="_blank" rel="noopener noreferrer">Open source guide</a>
-                @endif
+    @if($profile->sharesRewards)
+        <section class="sec" id="bonuses" aria-labelledby="h-bonuses">
+            <div class="sec-head">
+                <h2 id="h-bonuses">Permanent campaign bonuses</h2>
+                <span class="grow"></span>
+                <span class="num muted">{{ $earned }} of {{ $character->totalBonusesCount() }} earned, {{ $missed }} missed</span>
             </div>
-            <div class="sc-panel ch-build-card">
-                <div>
-                    <div class="ch-build-name">{{ (string) ($build['name'] ?? 'Unnamed build') }}</div>
-                    <div class="ch-build-meta">
-                        @if(! empty($build['ascendancy']))
-                            <span class="sc-chip">{{ (string) $build['ascendancy'] }}</span>
-                        @endif
-                        @if(! empty($build['format']))
-                            <span class="sc-chip">{{ strtoupper((string) $build['format']) }}</span>
-                        @endif
-                        @if(! empty($build['author']))
-                            <span class="sc-chip">Author: {{ (string) $build['author'] }}</span>
-                        @endif
+            @forelse($profile->bonusActs as $act)
+                <div class="bn-act">
+                    <div class="bn-art art" style="background-image: url({{ $act['art'] }})">
+                        <div><b>{{ $act['name'] }}</b><span class="num">{{ $act['earned'] }} of {{ $act['total'] }}</span></div>
+                    </div>
+                    <div class="bn-tiles">
+                        @foreach($act['tiles'] as $tile)
+                            <div class="bn" data-state="{{ $tile['state'] }}">
+                                <i class="mk"></i>
+                                <b>{{ $tile['reward'] }}</b>
+                                <span>{{ $tile['where'] }}</span>
+                                <span>{{ $tile['boss'] }}</span>
+                                <span class="st">{{ ucfirst($tile['state']) }}</span>
+                            </div>
+                        @endforeach
                     </div>
                 </div>
-                <div class="ch-chips">
-                    <span class="sc-chip">{{ (int) ($build['skillCount'] ?? 0) }} skills</span>
-                    <span class="sc-chip">{{ (int) ($build['itemCount'] ?? 0) }} items</span>
-                    <span class="sc-chip">{{ (int) ($build['passiveCount'] ?? 0) }} passives</span>
-                </div>
-            </div>
+            @empty
+                <p class="empty">No campaign bonus stops recorded yet.</p>
+            @endforelse
         </section>
     @endif
 
-    @if($sharesAreas)
-        <section class="sc-sec" id="maps" aria-labelledby="h-maps">
-            <div class="sc-sec-head">
-                <h2 id="h-maps">Endgame Waystone map runs</h2>
-                <span class="sc-mono">{{ count($mapRuns) }} recorded</span>
+    @if($profile->sharesAreas)
+        <section class="sec" id="maps" aria-labelledby="h-maps">
+            <div class="sec-head">
+                <h2 id="h-maps">Waystone map runs</h2>
+                <span class="grow"></span>
+                <span class="num muted">{{ count($profile->runs) }} recorded</span>
             </div>
-            @if($mapRuns === [])
-                <p class="sc-empty">No Waystone map runs recorded yet.</p>
+            @if($profile->runs === [])
+                <p class="empty">No Waystone map runs recorded yet.</p>
             @else
                 <div class="scroll-x">
-                    <table class="data">
-                        <thead>
-                        <tr>
-                            <th scope="col">Map</th>
-                            <th scope="col" class="n">Tier</th>
-                            <th scope="col" class="n">Area level</th>
-                            <th scope="col" class="n">Duration</th>
-                            <th scope="col" class="n">Portals</th>
-                            @if($sharesDeaths)
-                                <th scope="col" class="n">Deaths</th>
+                    <div class="runs" role="table" aria-labelledby="h-maps" @if($profile->sharesDeaths) data-deaths @endif>
+                        <div class="run-head" role="row">
+                            <span role="columnheader">Tier</span>
+                            <span role="columnheader">Map</span>
+                            <span role="columnheader">Clear time</span>
+                            <span aria-hidden="true"></span>
+                            <span role="columnheader">Portals</span>
+                            @if($profile->sharesDeaths)
+                                <span role="columnheader">Deaths</span>
                             @endif
-                            <th scope="col" class="n">State</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        @foreach($mapRuns as $run)
-                            <tr>
-                                <td><b>{{ (string) ($run['areaName'] ?? $run['areaId'] ?? '--') }}</b></td>
-                                <td class="n sc-mono">T{{ (int) ($run['tier'] ?? 0) }}</td>
-                                <td class="n sc-mono">{{ (int) ($run['areaLevel'] ?? 0) }}</td>
-                                <td class="n sc-mono">{{ Format::duration(isset($run['secs']) ? (int) $run['secs'] : null) }}</td>
-                                <td class="n sc-mono">{{ (int) ($run['portals'] ?? 0) }}</td>
-                                @if($sharesDeaths)
-                                    <td class="n sc-mono">{{ (int) ($run['deaths'] ?? 0) }}</td>
+                            <span role="columnheader">State</span>
+                        </div>
+                        @foreach($profile->runs as $run)
+                            <div class="run" role="row" @if($run['active']) data-active @endif>
+                                <span class="tier" role="cell">{{ $run['tier'] }}</span>
+                                <span class="run-name" role="cell"><b>{{ $run['name'] }}</b><span>Area level {{ $run['level'] }}</span></span>
+                                <span class="run-bar" aria-hidden="true" style="--p: {{ $run['share'] }}"><i></i></span>
+                                <span class="num run-time" role="cell">{{ $run['duration'] }}</span>
+                                <span class="num run-portals" role="cell" data-label="Portals">{{ $run['portals'] }}</span>
+                                @if($profile->sharesDeaths)
+                                    <span class="num run-deaths" role="cell" data-label="Deaths" @if($run['deaths'] > 0) data-bad @endif>{{ $run['deaths'] }}</span>
                                 @endif
-                                <td class="n">
-                                    @if(! empty($run['active']))
-                                        <span class="sc-chip active">In progress</span>
-                                    @else
-                                        <span class="sc-chip">Completed</span>
-                                    @endif
-                                </td>
-                            </tr>
+                                <span class="run-state" role="cell"><span class="chip" @if($run['active']) data-tone="accent" @endif>{{ $run['active'] ? 'In progress' : 'Completed' }}</span></span>
+                            </div>
                         @endforeach
-                        </tbody>
-                    </table>
+                    </div>
                 </div>
             @endif
         </section>
     @endif
 
-    @if($sharesRewards)
-        <section class="sc-sec" id="bonuses" aria-labelledby="h-bonuses">
-            <div class="sc-sec-head">
-                <h2 id="h-bonuses">Permanent campaign bonuses</h2>
-                <span class="sc-mono">{{ $character->earnedBonusesCount() }} / {{ $character->totalBonusesCount() }} earned</span>
+    @if($profile->splits !== [])
+        <section class="sec" id="levels" aria-labelledby="h-levels">
+            <div class="sec-head">
+                <h2 id="h-levels">Time per level</h2>
+                <span class="grow"></span>
+                <span class="num muted">{{ count($profile->splits) }} levels</span>
             </div>
-
-            @if($groupedBonuses === [])
-                <p class="sc-empty">No campaign bonus stops recorded yet.</p>
-            @else
-                <div class="sc-bars" style="margin-bottom: 24px;">
-                    @foreach($groupedBonuses as $act => $rows)
-                        @php
-                            $actEarned = count(array_filter($rows, static fn (array $r): bool => ($r['status'] ?? null) === 'earned'));
-                            $actTotal = max(1, count($rows));
-                            $actPct = (int) round(($actEarned / $actTotal) * 100);
-                        @endphp
-                        <div class="row">
-                            <span>{{ $act }}</span>
-                            <b class="sc-mono">{{ $actEarned }} / {{ count($rows) }}</b>
-                            <i style="--w: {{ $actPct }}%; --c: {{ $actEarned === count($rows) ? 'var(--good)' : 'var(--accent)' }}"></i>
+            <div class="scroll-x">
+                <div class="splits">
+                    @foreach($profile->splits as $split)
+                        <div class="split" @if($split['current']) data-now @endif>
+                            <span class="num">{{ $split['duration'] }}</span>
+                            <i style="--p: {{ $split['share'] }}"></i>
+                            <b>{{ $split['level'] }}</b>
+                            @if($profile->sharesDeaths)
+                                <em>{{ $split['deaths'] > 0 ? $split['deaths'].($split['deaths'] === 1 ? ' death' : ' deaths') : '' }}</em>
+                            @endif
                         </div>
                     @endforeach
                 </div>
+            </div>
+        </section>
+    @endif
 
-                @foreach($groupedBonuses as $act => $rows)
-                    <h3 class="ch-act-head">{{ $act }}</h3>
-                    <div class="scroll-x">
-                        <table class="data">
-                            <thead>
-                            <tr>
-                                <th scope="col">Area</th>
-                                <th scope="col" class="n">Level</th>
-                                <th scope="col">Reward</th>
-                                <th scope="col">Boss</th>
-                                <th scope="col" class="n">Status</th>
-                            </tr>
-                            </thead>
-                            <tbody>
-                            @foreach($rows as $bonus)
-                                @php($status = (string) ($bonus['status'] ?? 'upcoming'))
-                                <tr>
-                                    <td>{{ (string) ($bonus['areaName'] ?? '--') }}</td>
-                                    <td class="n sc-mono">{{ (int) ($bonus['level'] ?? 0) }}</td>
-                                    <td>{{ (string) ($bonus['reward'] ?? '--') }}</td>
-                                    <td>{{ ! empty($bonus['boss']) ? (string) $bonus['boss'] : '--' }}</td>
-                                    <td class="n">
-                                        @if($status === 'earned')
-                                            <span class="sc-chip earned">Earned</span>
-                                        @elseif($status === 'missed')
-                                            <span class="sc-chip missed">Missed</span>
-                                        @else
-                                            <span class="sc-chip">Upcoming</span>
-                                        @endif
-                                    </td>
-                                </tr>
-                            @endforeach
-                            </tbody>
-                        </table>
+    @if($profile->build !== null)
+        <section class="sec" id="build" aria-labelledby="h-build">
+            <div class="sec-head">
+                <h2 id="h-build">Active build</h2>
+                <span class="grow"></span>
+                @if($profile->build['url'] !== null)
+                    <a class="btn" data-quiet data-small href="{{ $profile->build['url'] }}" target="_blank" rel="noopener noreferrer">Open source guide</a>
+                @endif
+            </div>
+            <div class="build">
+                <div>
+                    <div class="build-name">{{ $profile->build['name'] }}</div>
+                    <div class="build-chips">
+                        @foreach($profile->build['chips'] as $chip)
+                            <span class="chip">{{ $chip }}</span>
+                        @endforeach
                     </div>
-                @endforeach
-            @endif
-        </section>
-    @endif
-
-    @if($sharesLevels && $levelTimes !== [])
-        <section class="sc-sec" id="levels" aria-labelledby="h-levels">
-            <div class="sc-sec-head">
-                <h2 id="h-levels">Level splits</h2>
-                <span class="sc-mono">{{ count($levelTimes) }} levels</span>
-            </div>
-            <div class="scroll-x">
-                <table class="data">
-                    <thead>
-                    <tr>
-                        <th scope="col">Level</th>
-                        <th scope="col" class="n">Duration</th>
-                        @if($sharesDeaths)
-                            <th scope="col" class="n">Deaths</th>
-                        @endif
-                        <th scope="col" class="n">State</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach($levelTimes as $split)
-                        <tr>
-                            <td class="sc-mono">Lv {{ (int) ($split['level'] ?? 0) }}</td>
-                            <td class="n sc-mono">{{ Format::duration(isset($split['secs']) ? (int) $split['secs'] : null) }}</td>
-                            @if($sharesDeaths)
-                                <td class="n sc-mono">{{ (int) ($split['deaths'] ?? 0) }}</td>
-                            @endif
-                            <td class="n">{{ ! empty($split['done']) ? 'Complete' : 'Current' }}</td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
+                </div>
+                <div class="build-counts">
+                    <div><b>{{ $profile->build['skills'] }}</b><span>skills</span></div>
+                    <div><b>{{ $profile->build['items'] }}</b><span>items</span></div>
+                    <div><b>{{ $profile->build['passives'] }}</b><span>passives</span></div>
+                </div>
             </div>
         </section>
     @endif
 
-    <section class="sc-sec" id="groups" aria-labelledby="h-groups">
-        <div class="sc-sec-head">
+    <section class="sec sec-last" id="groups" aria-labelledby="h-groups">
+        <div class="sec-head">
             <h2 id="h-groups">Shared sync groups</h2>
-            <span class="sc-mono">Last synced {{ $character->last_synced_at?->toIso8601String() ?? '--' }}</span>
+            <span class="grow"></span>
+            <span class="num muted">Last synced {{ $character->last_synced_at?->toIso8601String() ?? '--' }}</span>
         </div>
-        <div class="ch-chips">
+        <div class="groups">
             @forelse($character->shared_groups as $groupKey)
-                <span class="sc-chip">{{ $groupKey }}</span>
+                <span class="chip">{{ $groupKey }}</span>
             @empty
-                <span class="sc-note">No optional groups currently shared.</span>
+                <span class="muted">No optional groups currently shared.</span>
             @endforelse
         </div>
     </section>

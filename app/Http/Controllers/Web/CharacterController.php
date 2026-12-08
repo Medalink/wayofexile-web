@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Web;
 
 use App\Actions\Character\FindCharacterAction;
 use App\Models\Character;
+use App\Support\CharacterProfile;
 use Illuminate\Contracts\View\View;
 
 final class CharacterController
@@ -17,6 +18,7 @@ final class CharacterController
 
         return view('character', [
             'character' => $character,
+            'profile' => CharacterProfile::from($character),
         ]);
     }
 }

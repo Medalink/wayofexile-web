@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web;
 
 use App\Actions\Character\ListCharactersAction;
+use App\Support\HomePage;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
 
@@ -14,7 +15,7 @@ final class HomeController
         $result = $action->handle(search: $search !== '' ? $search : null, limit: 60);
 
         return view('home', [
-            'characters' => $result->characters,
+            'page' => HomePage::from($result),
             'totalCharacters' => $result->totalCharacters,
             'totalMapsCompleted' => $result->totalMapsCompleted,
             'totalSyncs' => $result->totalSyncs,

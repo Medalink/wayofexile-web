@@ -202,7 +202,10 @@ class Tab {
             return;
         }
         if (msg.method === 'Log.entryAdded' && msg.params?.entry?.level === 'error') {
-            this.problems.push(`log: ${msg.params.entry.text}`);
+            const entry = msg.params.entry;
+            if (!entry.url?.endsWith('/favicon.ico')) {
+                this.problems.push(`log: ${entry.text}${entry.url ? ` ${entry.url}` : ''}`);
+            }
             return;
         }
         if (msg.method === 'Network.requestWillBeSent') {
@@ -281,7 +284,7 @@ class Tab {
         if (fullPage) {
             const metrics = await this.send('Page.getLayoutMetrics');
             const rect = metrics.cssContentSize ?? metrics.contentSize;
-            clip = { x: 0, y: 0, width: Math.ceil(rect.width), height: Math.min(4000, Math.ceil(rect.height)), scale: 1 };
+            clip = { x: 0, y: 0, width: Math.ceil(rect.width), height: Math.min(12000, Math.ceil(rect.height)), scale: 1 };
         }
         const { data } = await this.send('Page.captureScreenshot', {
             format: 'png',

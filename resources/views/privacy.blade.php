@@ -3,7 +3,7 @@
 @section('title', 'API and privacy - Way of Exile')
 
 @section('content')
-<div class="wrap" style="padding-bottom: 64px;">
+<div class="wrap page">
     <section class="page-head" aria-labelledby="h1">
         <h1 id="h1">API and privacy</h1>
         <p>
@@ -25,9 +25,9 @@
                 <tbody>
                 @foreach($groups as $group)
                     <tr>
-                        <td class="sc-mono">{{ $group->value }}</td>
+                        <td class="num">{{ $group->value }}</td>
                         <td><b>{{ $group->label() }}</b></td>
-                        <td style="white-space: normal;">{{ $group->description() }}</td>
+                        <td class="wrap-text">{{ $group->description() }}</td>
                     </tr>
                 @endforeach
                 </tbody>
@@ -51,7 +51,7 @@
 
     <section class="doc-section" aria-labelledby="h-api">
         <h2 id="h-api">Sync API endpoints</h2>
-        <pre class="sc-code">GET    /api/v1/health
+        <pre class="code">GET    /api/v1/health
 POST   /api/v1/installs
 GET    /api/v1/installs/me
 POST   /api/v1/upload/sync

@@ -3,277 +3,238 @@
 @section('title', 'Way of Exile: Path of Exile 2 companion and sync database')
 
 @php
-    use App\Enums\UploadGroup;
-    use App\Support\Format;
+    use App\Support\ZoneArt;
 
-    $featured = $characters->first();
-    $isSample = $featured === null;
-    $featuredName = $isSample ? 'Ashbreaker' : $featured->name;
-    $featuredLevel = $isSample ? 84 : $featured->level;
-    $featuredClass = $isSample ? 'Titan' : ($featured->class_name ?? 'Exile');
-    $featuredColor = Format::classColor($featuredClass);
-    $featuredArea = $isSample
-        ? 'Rustbowl'
-        : ($featured->sharesGroup(UploadGroup::Areas) ? $featured->area_name : null);
-    $featuredMaps = $isSample
-        ? '14'
-        : ($featured->sharesGroup(UploadGroup::Areas) ? number_format((int) ($featured->maps_completed ?? 0)) : '--');
-    $featuredBonuses = $isSample
-        ? '19 / 23'
-        : ($featured->sharesGroup(UploadGroup::Rewards) && $featured->totalBonusesCount() > 0
-            ? $featured->earnedBonusesCount().' / '.$featured->totalBonusesCount()
-            : '--');
-    $featuredXp = $isSample
-        ? '18.50M/h'
-        : ($featured->sharesGroup(UploadGroup::Levels) ? Format::xpRate($featured->xp_per_hour) : '--');
+    $stage = $page->stage;
+    $acts = ZoneArt::acts();
 @endphp
 
 @section('content')
-<div class="wrap lp">
-    <section class="lp-hero" aria-labelledby="lp-h1">
+<section class="hero" aria-labelledby="hero-h1">
+    <div class="hero-art art" style="background-image: url({{ ZoneArt::actUrl($acts[0]) }})"></div>
+    <div class="wrap hero-grid">
         <div>
-            <h1 id="lp-h1" class="sc-title lp-h1">Track every act, bonus, and map in Path of Exile 2</h1>
-            <p class="lp-lead">
-                Way of Exile is a free Windows companion and transparent overlay that reads your local Client.txt log for live XP pace, permanent campaign bonuses, Waystone map runs, and build steps, with opt-in web sync.
-            </p>
-            <div class="lp-cta">
-                <a class="sc-btn lp-btn-lg" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
-                <a class="sc-btn quiet lp-btn-lg" href="{{ route('link.show') }}">Link desktop app</a>
+            <h1 id="hero-h1">Track every act, bonus, and map in Path of Exile 2</h1>
+            <p class="lead">Way of Exile is a free Windows companion and overlay. It reads your local Client.txt log for XP pace, permanent campaign bonuses, Waystone map runs and build steps.</p>
+            <div class="cta">
+                <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
+                <a class="btn" data-quiet href="{{ route('link.show') }}">Link desktop app</a>
             </div>
-            <ul class="lp-facts">
+            <ul class="facts">
                 <li>Client.txt only</li>
-                <li>Zero memory reading</li>
-                <li>Opt-in per-group sync</li>
+                <li>No memory reading</li>
+                <li>Sync is opt-in</li>
             </ul>
         </div>
 
-        <div class="lp-replay sc-panel" style="--cls: {{ $featuredColor }}">
-            <div class="lp-replay-bar">
-                <p class="lp-replay-title">
-                    <span class="sc-cls" style="--cls: {{ $featuredColor }}"></span>
-                    <b>{{ $featuredName }}</b>
-                    @if($featuredLevel !== null) · Lv {{ $featuredLevel }} @endif
-                    {{ $featuredClass }}
-                    @if($featuredArea !== null) · {{ $featuredArea }} @endif
-                </p>
-                @if(! $isSample)
-                    <a class="sc-btn quiet small" href="{{ route('characters.show', $featured->slug) }}">Open profile</a>
+        <div class="stage art" style="--cls: {{ $stage->color }}; background-image: url({{ $stage->artUrl }})">
+            <div class="stage-top">
+                <i class="cls"></i>
+                @if($stage->url !== null)
+                    <a href="{{ $stage->url }}"><b>{{ $stage->name }}</b></a>
                 @else
-                    <span class="sc-chip active">Sample preview</span>
+                    <b>{{ $stage->name }}</b>
+                @endif
+                <span class="muted">{{ $stage->className }}</span>
+                <span class="grow"></span>
+                @if($stage->sample)
+                    <span class="chip" data-tone="accent">Sample</span>
                 @endif
             </div>
-
-            <div class="lp-stage">
-                @if($featuredLevel !== null)
-                    <div class="sc-rule100" style="--at: {{ min(100, max(1, $featuredLevel)) }}%" aria-hidden="true">
-                        <i></i>
-                        <u></u>
-                        <span style="left: 0%">1</span>
-                        <span style="left: 25%">25</span>
-                        <span style="left: 50%">50</span>
-                        <span style="left: 65%">65</span>
-                        <span style="left: 80%">80</span>
-                        <span style="left: 100%">100</span>
-                    </div>
-                @endif
-
-                <div class="lp-stage-stats">
-                    <div class="lp-stage-stat">
-                        <span class="sc-label">Waystone maps</span>
-                        <span class="sc-num">{{ $featuredMaps }}</span>
-                    </div>
-                    <div class="lp-stage-stat">
-                        <span class="sc-label">Bonuses</span>
-                        <span class="sc-num">{{ $featuredBonuses }}</span>
-                    </div>
-                    <div class="lp-stage-stat">
-                        <span class="sc-label">XP pace</span>
-                        <span class="sc-num">{{ $featuredXp }}</span>
-                    </div>
+            <div class="stage-main">
+                <b class="numeral">{{ $stage->level }}</b>
+                <div>
+                    @if($stage->place !== null)
+                        <span class="now">Now in {{ $stage->place }}</span>
+                    @endif
+                    <span class="zone">{{ $stage->zone }}</span>
+                    @if($stage->tier !== null)
+                        <div class="pips" role="img" aria-label="{{ $stage->tierLabel() }}">
+                            @for($at = 0; $at < $stage::TIERS; $at++)
+                                <i data-s="{{ $at < $stage->tier - 1 ? 'done' : ($at === $stage->tier - 1 ? 'now' : '') }}"></i>
+                            @endfor
+                        </div>
+                        <span class="muted">{{ $stage->tierLabel() }}, area level {{ $stage->areaLevel }}</span>
+                    @endif
                 </div>
             </div>
-
-            <div class="lp-tape">
-                @if($isSample)
-                    <p>Client.txt (sample)</p>
-                    <p>19:03:10 Generating level 78 area "MapSavannah" with seed 41890211</p>
-                    <p>19:10:00 You have entered Rustbowl (Waystone Tier 15)</p>
-                    <p>19:13:04 Synced sessions, areas, levels, rewards -> wayofexile.com</p>
+            <div class="figs">
+                @foreach($stage->figures as $figure)
+                    <div class="fig"><span>{{ $figure['label'] }}</span><b>{{ $figure['value'] }}</b></div>
+                @endforeach
+            </div>
+            <div class="tape" @if(! $stage->sample) data-wrap @endif>
+                @if($stage->sample)
+                    <p>19:03:10 Generating level 79 area "MapRustbowl" with seed 41890211</p>
+                    <p>19:03:14 [SCENE] Set Source [Rustbowl]</p>
+                    <p>19:13:04 <b>Synced</b> sessions, areas, levels, rewards</p>
                 @else
                     <p>Latest sync snapshot</p>
-                    <p>Groups: {{ $featured->shared_groups !== [] ? implode(', ', $featured->shared_groups) : 'header only' }}</p>
-                    <p>Updated: {{ $featured->last_synced_at?->toIso8601String() ?? '--' }}</p>
+                    <p>Groups: {{ $stage->groups }}</p>
+                    <p>Updated: {{ $stage->updated }}</p>
                 @endif
             </div>
         </div>
+    </div>
+</section>
+
+<div class="wrap">
+    <section class="sec sec-first" aria-labelledby="h-path">
+        <div class="sec-head">
+            <h2 id="h-path">Synced characters on the path to level 100</h2>
+            <span class="grow"></span>
+            @if($page->sample)
+                <span class="chip" data-tone="accent">Sample data</span>
+            @endif
+        </div>
+        @include('partials.path', ['pins' => $page->pins])
+        <dl class="totals" aria-label="Live totals">
+            <div><dt>synced characters</dt><dd>{{ number_format($totalCharacters) }}</dd></div>
+            <div><dt>Waystone maps completed</dt><dd>{{ number_format($totalMapsCompleted) }}</dd></div>
+            <div><dt>sync snapshots</dt><dd>{{ number_format($totalSyncs) }}</dd></div>
+            <div><dt>desktop release</dt><dd>v{{ $releaseVersion }}</dd></div>
+        </dl>
     </section>
 
-    <section class="lp-section" aria-label="Live totals">
-        <div class="sc-grid" style="--cols: 4">
-            <div class="sc-tile">
-                <span class="sc-label">Synced characters</span>
-                <span class="sc-num">{{ number_format($totalCharacters) }}</span>
-                <span class="sc-sub">Opt-in uploads</span>
-            </div>
-            <div class="sc-tile">
-                <span class="sc-label">Waystone maps completed</span>
-                <span class="sc-num">{{ number_format($totalMapsCompleted) }}</span>
-                <span class="sc-sub">Endgame clears</span>
-            </div>
-            <div class="sc-tile">
-                <span class="sc-label">Sync snapshots received</span>
-                <span class="sc-num">{{ number_format($totalSyncs) }}</span>
-                <span class="sc-sub">Cumulative syncs</span>
-            </div>
-            <div class="sc-tile">
-                <span class="sc-label">Desktop release</span>
-                <span class="sc-num">v{{ $releaseVersion }}</span>
-                <span class="sc-sub">Signed Windows installer</span>
-            </div>
-        </div>
-    </section>
-
-    <section class="lp-section" id="characters" aria-labelledby="h-characters">
-        <div class="lp-head">
-            <h2 id="h-characters" class="sc-h">Synced characters</h2>
-            <a class="lp-more" href="{{ url('/api/v1/public/characters') }}">Public JSON</a>
+    <section class="sec" id="characters" aria-labelledby="h-characters">
+        <div class="sec-head">
+            <h2 id="h-characters">Synced characters</h2>
+            <span class="grow"></span>
+            <a href="{{ url('/api/v1/public/characters') }}">Public JSON</a>
         </div>
 
-        <form class="sc-bigsearch" role="search" method="get" action="{{ route('home') }}">
+        <form class="bigsearch" role="search" method="get" action="{{ route('home') }}">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <circle cx="9" cy="9" r="6"/>
                 <path d="M13.5 13.5L18 18" stroke-linecap="round"/>
             </svg>
             <label class="sr-only" for="q">Search characters</label>
             <input id="q" type="search" name="q" value="{{ $search }}" placeholder="Search a character, class, or area">
-            <button class="sc-btn small" type="submit">Filter</button>
             @if($search !== '')
-                <a class="sc-btn quiet small" href="{{ route('home') }}">Clear</a>
+                <a class="btn" data-quiet data-small href="{{ route('home') }}">Clear</a>
             @endif
+            <button class="btn" data-small type="submit">Filter</button>
         </form>
 
-        @if($characters->isEmpty())
-            <div class="sc-empty">
+        @if($page->cards === [])
+            <div class="empty">
                 @if($search !== '')
                     <p>No synced characters match "{{ $search }}".</p>
                 @else
                     <p>No characters have synced yet. Open Way of Exile on Windows, open Settings, turn on Website sync, and click Sync now.</p>
                 @endif
-                <div class="lp-cta" style="margin-top: 4px;">
-                    <a class="sc-btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download Way of Exile v{{ $releaseVersion }}</a>
-                    <a class="sc-btn quiet" href="{{ route('privacy') }}">View sync groups</a>
+                <div class="cta">
+                    <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download Way of Exile v{{ $releaseVersion }}</a>
+                    <a class="btn" data-quiet href="{{ route('privacy') }}">View sync groups</a>
                 </div>
             </div>
         @else
-            <div class="scroll-x" style="margin-top: 20px;">
-                <table class="data">
-                    <thead>
-                    <tr>
-                        <th scope="col">Character</th>
-                        <th scope="col">Class</th>
-                        <th scope="col" class="n">Level</th>
-                        <th scope="col">Current area</th>
-                        <th scope="col" class="n">Maps</th>
-                        <th scope="col" class="n">Bonuses</th>
-                        <th scope="col" class="n">Deaths</th>
-                        <th scope="col" class="n">Updated</th>
-                    </tr>
-                    </thead>
-                    <tbody>
-                    @foreach($characters as $character)
-                        @php($clsColor = Format::classColor($character->class_name))
-                        <tr>
-                            <td>
-                                <span class="sc-cls" style="--cls: {{ $clsColor }}; margin-right: 7px;"></span>
-                                <a href="{{ route('characters.show', $character->slug) }}"><b>{{ $character->name }}</b></a>
-                                @if($character->install->account_name)
-                                    <span class="sc-note" style="margin-left: 8px;" title="Self-reported display label">{{ $character->install->account_name }} (unverified)</span>
+            <div class="cards">
+                @foreach($page->cards as $card)
+                    <a class="card" href="{{ $card->url }}" style="--cls: {{ $card->color }}">
+                        @if($card->artUrl !== null)
+                            <div class="card-art art" style="background-image: url({{ $card->artUrl }})">
+                                <b class="numeral">{{ $card->level }}</b>
+                                <span class="where"><b>{{ $card->areaName }}</b><span>{{ $card->where }}</span></span>
+                            </div>
+                        @else
+                            <div class="card-art" data-noart>
+                                <b class="numeral">{{ $card->level }}</b>
+                                @if(! $card->areasShared)
+                                    <span class="where"><span>Area not shared</span></span>
                                 @endif
-                            </td>
-                            <td>{{ $character->class_name ?? '--' }}</td>
-                            <td class="n sc-mono">{{ $character->level ?? '--' }}</td>
-                            <td>
-                                @if($character->sharesGroup(UploadGroup::Areas))
-                                    {{ $character->area_name ?? '--' }}
-                                @else
-                                    --
-                                @endif
-                            </td>
-                            <td class="n sc-mono">
-                                @if($character->sharesGroup(UploadGroup::Areas))
-                                    {{ $character->maps_completed ?? 0 }}
-                                @else
-                                    --
-                                @endif
-                            </td>
-                            <td class="n sc-mono">
-                                @if($character->sharesGroup(UploadGroup::Rewards) && $character->totalBonusesCount() > 0)
-                                    {{ $character->earnedBonusesCount() }} / {{ $character->totalBonusesCount() }}
-                                @else
-                                    --
-                                @endif
-                            </td>
-                            <td class="n sc-mono">
-                                @if($character->sharesGroup(UploadGroup::Deaths))
-                                    {{ $character->deaths ?? 0 }}
-                                @else
-                                    --
-                                @endif
-                            </td>
-                            <td class="n sc-mono">{{ $character->last_synced_at?->diffForHumans() ?? '--' }}</td>
-                        </tr>
-                    @endforeach
-                    </tbody>
-                </table>
+                            </div>
+                        @endif
+                        <div class="card-body">
+                            <div class="card-id"><i class="cls"></i><b>{{ $card->name }}</b><span class="muted">{{ $card->className }}</span></div>
+                            <div class="card-facts">
+                                <div><span>Maps</span><b>{{ $card->maps }}</b></div>
+                                <div><span>Bonuses</span><b>{{ $card->bonuses }}</b></div>
+                                <div><span>Deaths</span><b>{{ $card->deaths }}</b></div>
+                            </div>
+                            @if($card->total > 0)
+                                <div class="pips" role="img" aria-label="{{ $card->earned }} of {{ $card->total }} earned, {{ $card->missed }} missed">
+                                    @for($at = 0; $at < $card->total; $at++)
+                                        <i data-s="{{ $card->pipState($at) === 'upcoming' ? '' : $card->pipState($at) }}"></i>
+                                    @endfor
+                                </div>
+                            @else
+                                <div class="pips"></div>
+                            @endif
+                            <span class="card-foot">Synced {{ $card->synced }}</span>
+                        </div>
+                    </a>
+                @endforeach
             </div>
         @endif
     </section>
 
-    <section class="lp-section" id="how-it-works" aria-labelledby="lp-h-loop">
-        <h2 id="lp-h-loop" class="sc-h">Local log watcher, overlay, and optional web sync</h2>
-        <ol class="lp-loop">
-            <li class="lp-card">
-                <span class="lp-n">01</span>
-                <h3 class="lp-h3">Read Client.txt</h3>
-                <p>Watches only the official Path of Exile 2 log file for zone transitions, level-ups, permanent rewards, and map seeds.</p>
+    <section class="sec" id="how-it-works" aria-labelledby="h-loop">
+        <div class="sec-head"><h2 id="h-loop">Local log watcher, overlay, and optional web sync</h2></div>
+        <ol class="steps">
+            <li class="step">
+                <div class="vig">
+                    <div class="tape">
+                        <p>Generating level 11 area "G1_12" with seed 1043922</p>
+                        <p>[SCENE] Set Source [Freythorn]</p>
+                        <p>: Thornmaid (Huntress) is now level 12</p>
+                        <p>: You have received 2 Passive Skill Points.</p>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <span class="n">1</span>
+                    <h3>Read Client.txt</h3>
+                    <p>Watches only the official Path of Exile 2 log file for zone changes, level-ups, permanent rewards and map seeds.</p>
+                </div>
             </li>
-            <li class="lp-card">
-                <span class="lp-n">02</span>
-                <h3 class="lp-h3">Track live in overlay</h3>
-                <p>Displays XP per hour, build steps from Maxroll, Path of Building 2, or poe.ninja, and misses no campaign bonus stop.</p>
+            <li class="step">
+                <div class="vig art" data-art style="background-image: url(/art/zones/zone-village.webp)">
+                    <div class="obar">
+                        <svg viewBox="0 0 40 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 15l8-2 7-6 8 3 7-7 8-1"/></svg>
+                        <b class="num">150K/h</b>
+                        <span>Act 1</span>
+                        <span class="bar"><i></i></span>
+                        <b class="num">4/7</b>
+                    </div>
+                </div>
+                <div class="step-body">
+                    <span class="n">2</span>
+                    <h3>Track live in the overlay</h3>
+                    <p>Shows XP per hour, build steps from Maxroll, Path of Building 2 or poe.ninja, and every campaign bonus stop.</p>
+                </div>
             </li>
-            <li class="lp-card">
-                <span class="lp-n">03</span>
-                <h3 class="lp-h3">Sync only what you pick</h3>
-                <p>Choose each upload group individually in Settings. Turning a group off clears its stored fields on the next sync.</p>
+            <li class="step">
+                <div class="vig">
+                    <div class="toggles">
+                        @foreach(['sessions' => true, 'areas' => true, 'levels' => true, 'deaths' => false, 'rewards' => true, 'builds' => false] as $group => $on)
+                            <div><span>{{ $group }}</span><i class="sw" @if($on) data-on @endif></i></div>
+                        @endforeach
+                    </div>
+                </div>
+                <div class="step-body">
+                    <span class="n">3</span>
+                    <h3>Sync only what you pick</h3>
+                    <p>Choose each upload group in Settings. Turning a group off clears its stored fields on the next sync.</p>
+                </div>
             </li>
         </ol>
-        <div class="lp-privacy">
-            <div>
-                <b>Off by default</b>
-                <span>Website sync stays completely idle until you enable it in Settings.</span>
-            </div>
-            <div>
-                <b>Per-group scrubbing</b>
-                <span>Disabled or server-refused groups are cleared across every character of your install.</span>
-            </div>
-            <div>
-                <b>No chat or paths</b>
-                <span>Chat messages, whispers, passwords, and Windows file paths never leave your PC.</span>
-            </div>
+        <div class="privacy">
+            <div><b>Off by default</b><span>Website sync stays idle until you enable it in Settings.</span></div>
+            <div><b>Per-group scrubbing</b><span>Disabled groups are cleared across every character of your install.</span></div>
+            <div><b>No chat or paths</b><span>Chat, whispers, passwords and Windows file paths never leave your PC.</span></div>
         </div>
-    </section>
-
-    <section class="lp-band" id="download" aria-labelledby="lp-h-dl">
-        <h2 id="lp-h-dl" class="sc-h">Download Way of Exile free for Windows</h2>
-        <p class="lp-lead">
-            Signed Windows installer with built-in updates, transparent in-game overlay, and local build planner. Uploading stays off until you turn it on.
-        </p>
-        <div class="lp-cta">
-            <a class="sc-btn lp-btn-lg" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
-            <a class="sc-btn quiet lp-btn-lg" href="{{ route('privacy') }}">Read API and privacy</a>
-        </div>
-        <p class="lp-meta">Version {{ $releaseVersion }} · Windows 10/11 · Signed installer · GPL-3.0</p>
     </section>
 </div>
+
+<section class="band art" id="download" aria-labelledby="h-download" style="background-image: url({{ ZoneArt::actUrl($acts[3]) }})">
+    <div class="wrap">
+        <h2 id="h-download">Download Way of Exile free for Windows</h2>
+        <p class="lead">Signed Windows installer with built-in updates, an in-game overlay and a local build planner. Uploading stays off until you turn it on.</p>
+        <div class="cta">
+            <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
+            <a class="btn" data-quiet href="{{ route('privacy') }}">Read API and privacy</a>
+        </div>
+        <p class="meta">Version {{ $releaseVersion }} · Windows 10/11 · Signed installer · GPL-3.0</p>
+    </div>
+</section>
 @endsection

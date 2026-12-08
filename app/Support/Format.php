@@ -22,6 +22,18 @@ final class Format
         return sprintf('%ds', $secs);
     }
 
+    public static function compactDuration(?int $seconds): string
+    {
+        if ($seconds === null || $seconds < 0) {
+            return '--';
+        }
+        if ($seconds >= 3600) {
+            return sprintf('%dh %02dm', intdiv($seconds, 3600), intdiv($seconds % 3600, 60));
+        }
+
+        return self::duration($seconds);
+    }
+
     public static function xpRate(?int $xpPerHour): string
     {
         if ($xpPerHour === null) {
@@ -66,7 +78,7 @@ final class Format
             'mercenary', 'witchhunter', 'gemling legionnaire', 'tactician' => '#d9b25f',
             'monk', 'invoker', 'acolyte of chayula' => '#5ce6d0',
             'huntress', 'amazon', 'ritualist' => '#f09a4e',
-            default => '#00d4ff',
+            default => 'var(--sd-accent)',
         };
     }
 

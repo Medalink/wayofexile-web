@@ -280,7 +280,16 @@ async function main() {
         const done = await finished(
             'node',
             [path.join('e2e', 'run.mjs'), '--url', url, '--refused-url', refusedUrl, ...extraArgs],
-            { env: { ...env, E2E_URL: url, E2E_REFUSED_URL: refusedUrl, E2E_SCRATCH_DIR: scratch }, shown: true },
+            {
+                env: {
+                    ...env,
+                    E2E_URL: url,
+                    E2E_REFUSED_URL: refusedUrl,
+                    E2E_SCRATCH_DIR: scratch,
+                    E2E_SHOTS: process.env.E2E_SHOTS ?? path.join(scratchBase, 'wayofexile-web-shots'),
+                },
+                shown: true,
+            },
         );
         code = done.status ?? 1;
     } catch (error) {

@@ -92,7 +92,7 @@ function samplePayload(groups, overrides = {}) {
     if (enabled.has('areas')) {
         payload.areas = {
             visitedAreas: ['G1_1', 'G1_2', 'MapRustbowl', 'MapSavannah'],
-            mapRuns: [
+            mapRuns: overrides.mapRuns ?? [
                 {
                     areaId: 'MapRustbowl',
                     areaName: 'Rustbowl',
@@ -202,7 +202,12 @@ async function run() {
     let secondToken = '';
     let slug = '';
     let siblingSlug = '';
+    let campaignSlug = '';
+    let noAreasSlug = '';
+    let longSlug = '';
+    let thirdHeaders = {};
     let linkCode = '';
+    const LONG_NAME = 'Hollowsong'.repeat(8);
 
     await check('health endpoints answer 200', async () => {
         const up = await fetch(base + '/up');
@@ -211,6 +216,13 @@ async function run() {
         assert.equal(health.status, 200);
         assert.equal(health.json.ok, true);
         assert.equal(health.json.app, 'wayofexile-web');
+    });
+
+    await check('home shows the sample stage and one sample pin before any character syncs', async () => {
+        const html = await (await fetch(base + '/')).text();
+        assert.ok(html.includes('>Sample<') && html.includes('Sample data'), 'empty site did not mark the stage as a sample');
+        assert.equal(html.split('class="pin"').length - 1, 1, 'empty site did not show exactly one sample pin');
+        assert.ok(html.includes('No characters have synced yet'));
     });
 
     await check('install registration works without Accept header and issues installId + token', async () => {
@@ -424,6 +436,158 @@ async function run() {
         assert.match(await afterReplay.text(), /already been used/);
     });
 
+    await check('seeds campaign-area, no-areas, and long-name characters on two more installs, then refreshes Ashbreaker', async () => {
+        const sync = async (headers, groups, overrides) => {
+            const res = await apiReq(base, '/api/v1/upload/sync', { method: 'POST', headers, body: samplePayload(groups, overrides) });
+            assert.equal(res.status, 200);
+            assert.equal(res.json.ok, true);
+            return res.json.characterSlug;
+        };
+        const third = await apiReq(base, '/api/v1/installs', { method: 'POST', body: { appVersion: '0.1.0', platform: 'windows' } });
+        assert.equal(third.status, 201);
+        thirdHeaders = { Authorization: `Bearer ${third.json.token}`, 'x-install-id': third.json.installId };
+        const campaignGroups = ['sessions', 'areas', 'levels', 'deaths', 'rewards'];
+        campaignSlug = await sync(secondAuthHeaders(), campaignGroups, {
+            name: 'Mistwalker', class: 'Deadeye', level: 47, areaId: 'G4_1_1', areaName: 'Isle of Kin', mapsCompleted: 0, mapRuns: [],
+        });
+        longSlug = await sync(secondAuthHeaders(), campaignGroups, {
+            name: LONG_NAME, class: 'Lich', level: 22, areaId: 'G2_404', areaName: 'Unlisted Caravan Road', mapsCompleted: 0, mapRuns: [],
+        });
+        noAreasSlug = await sync(thirdHeaders, ['sessions', 'levels', 'rewards'], { name: 'Quietus', class: 'Invoker', level: 63 });
+        await sync(authHeaders(), ['sessions', 'areas', 'levels', 'deaths', 'rewards', 'builds'], {});
+    });
+
+    const settleArt = (tab) => tab.evaluate(`Promise.all([...document.querySelectorAll('[style*="background-image"]')].map((el) => {
+        const match = /url\\(["']?([^"')]+)["']?\\)/.exec(el.style.backgroundImage);
+        return match ? new Promise((resolve) => {
+            const image = new Image();
+            image.onload = image.onerror = () => resolve(true);
+            image.src = match[1];
+        }) : null;
+    })).then(() => true)`);
+
+    const inspectHome = async (tab, width) => {
+        const home = await tab.evaluate(`(() => {
+            const cards = [...document.querySelectorAll('.cards .card')].map((card) => {
+                const art = card.querySelector('.card-art');
+                return {
+                    name: card.querySelector('.card-id b').textContent.trim(),
+                    noart: art.hasAttribute('data-noart'),
+                    art: getComputedStyle(art).backgroundImage,
+                    where: card.querySelector('.where')?.textContent ?? '',
+                    earned: card.querySelectorAll('.pips i[data-s="earned"]').length,
+                    missed: card.querySelectorAll('.pips i[data-s="missed"]').length,
+                    pips: card.querySelectorAll('.pips i').length,
+                };
+            });
+            const track = document.querySelector('.path').getBoundingClientRect();
+            const pins = [...document.querySelectorAll('.path .pin')].map((pin) => {
+                const label = pin.querySelector('a');
+                const box = label.getBoundingClientRect();
+                return { name: label.textContent, shown: label.offsetParent !== null, left: box.left, right: box.right, top: box.top, bottom: box.bottom, flip: pin.hasAttribute('data-flip') };
+            });
+            return {
+                cards, pins, trackLeft: track.left, trackRight: track.right,
+                stage: document.querySelector('.stage .stage-top').textContent,
+                stageNumeral: document.querySelector('.stage .numeral').textContent,
+                tierPips: document.querySelectorAll('.stage .pips i').length,
+                tape: document.querySelector('.stage .tape').textContent,
+                sampleChip: !!document.querySelector('.stage .chip'),
+                stageArt: getComputedStyle(document.querySelector('.stage')).backgroundImage,
+            };
+        })()`);
+        assert.equal(home.pins.length, 5, `home has ${home.pins.length} path pins, expected one per character`);
+        assert.equal(home.cards.length, 5);
+        assert.ok(home.stage.includes('Ashbreaker'), 'stage did not feature the most recently synced character');
+        assert.equal(home.stageNumeral, '84');
+        assert.equal(home.tierPips, 16);
+        assert.equal(home.sampleChip, false, 'real stage showed the Sample chip');
+        assert.ok(home.tape.includes('Latest sync snapshot'));
+        assert.ok(home.stageArt.includes('atlasloadingscreen'));
+        const byName = Object.fromEntries(home.cards.map((card) => [card.name, card]));
+        assert.equal(home.cards.filter((card) => card.noart).length, 1, 'expected exactly one striped no-art card');
+        assert.equal(byName.Quietus.noart, true);
+        assert.ok(byName.Quietus.where.includes('Area not shared'));
+        assert.ok(byName.Ashbreaker.art.includes('atlasloadingscreen'), 'Map area did not resolve to the atlas image');
+        assert.ok(byName.Mistwalker.art.includes('act4trade'), 'table lookup did not resolve G4_1_1 to act4trade');
+        assert.ok(byName[LONG_NAME].art.includes('caravanlandscape'), 'unlisted area at level 22 did not fall back to the Act 2 art');
+        assert.equal(byName.Ashbreaker.pips, 3);
+        assert.equal(byName.Ashbreaker.earned, 1);
+        assert.equal(byName.Ashbreaker.missed, 1);
+        if (width < 900) {
+            assert.ok(home.pins.every((pin) => !pin.shown), 'narrow path kept the name flags');
+            return;
+        }
+        const shown = home.pins.filter((pin) => pin.shown);
+        assert.equal(shown.length, 5);
+        for (const pin of shown) {
+            assert.ok(pin.left >= home.trackLeft - 1 && pin.right <= home.trackRight + 1, `pin label ${pin.name} leaves the path`);
+        }
+        for (let a = 0; a < shown.length; a++) {
+            for (let b = a + 1; b < shown.length; b++) {
+                const apart = shown[a].right <= shown[b].left || shown[b].right <= shown[a].left || shown[a].bottom <= shown[b].top || shown[b].bottom <= shown[a].top;
+                assert.ok(apart, `pin labels ${shown[a].name} and ${shown[b].name} overlap`);
+            }
+        }
+        assert.equal(shown.find((pin) => pin.name.startsWith('Ashbreaker')).flip, true);
+    };
+
+    const inspectCharacter = async (tab) => {
+        const page = await tab.evaluate(`(() => {
+            const count = (selector) => document.querySelectorAll(selector).length;
+            return {
+                earned: count('.bn[data-state="earned"]'), missed: count('.bn[data-state="missed"]'), upcoming: count('.bn[data-state="upcoming"]'),
+                acts: count('.bn-act'), runs: count('.run'), active: count('.run[data-active]'), splits: count('.split'), now: count('.split[data-now]'),
+                nowLevel: document.querySelector('.split[data-now] b')?.textContent,
+                deathNotes: [...document.querySelectorAll('.split em')].map((em) => em.textContent).filter(Boolean),
+                figures: count('.cx-stage .fig'), pins: count('.path .pin'), build: document.querySelector('.build-name')?.textContent,
+                numeral: document.querySelector('.cx-stage .numeral').textContent,
+                art: getComputedStyle(document.querySelector('.cx-stage')).backgroundImage,
+                tier: document.querySelector('.run .tier')?.textContent,
+                barWidths: [...document.querySelectorAll('.run-bar i')].map((bar) => Math.round(bar.getBoundingClientRect().width)),
+                runsRole: document.querySelector('.runs').getAttribute('role'),
+                runsHidden: document.querySelector('.runs').parentElement.scrollWidth - document.querySelector('.runs').parentElement.clientWidth,
+                runCells: [...document.querySelectorAll('.run')].map((row) => row.querySelectorAll('[role="cell"]').length),
+                runHeaders: document.querySelectorAll('.run-head [role="columnheader"]').length,
+            };
+        })()`);
+        assert.equal(page.runsRole, 'table');
+        assert.ok(page.runsHidden <= 1, `map runs hide ${page.runsHidden}px behind a sideways scroll`);
+        assert.deepEqual(page.runCells, [page.runHeaders, page.runHeaders], 'map run rows and headers disagree on column count');
+        assert.deepEqual([page.earned, page.missed, page.upcoming], [1, 1, 1], 'bonus tiles missing a state');
+        assert.equal(page.acts, 2);
+        assert.equal(page.runs, 2);
+        assert.equal(page.active, 1);
+        assert.equal(page.splits, 3);
+        assert.equal(page.now, 1);
+        assert.equal(page.nowLevel, '84');
+        assert.deepEqual(page.deathNotes, ['1 death']);
+        assert.equal(page.figures, 6);
+        assert.equal(page.pins, 1);
+        assert.equal(page.build, 'Stampede Aftershock Titan');
+        assert.equal(page.numeral, '84');
+        assert.ok(page.art.includes('atlasloadingscreen'));
+        assert.equal(page.tier, 'T15');
+        assert.ok(page.barWidths[0] > 0 && page.barWidths[0] < page.barWidths[1], 'clear-time bars are not relative to the longest run');
+    };
+
+    const inspectNoAreas = async (tab) => {
+        const page = await tab.evaluate(`({ runs: document.querySelectorAll('.runs, #maps').length, text: document.body.innerText })`);
+        assert.equal(page.runs, 0, 'character without the areas group rendered map runs');
+        assert.ok(!page.text.includes('Waystone maps'), 'character without the areas group rendered the map figure');
+        assert.ok(page.text.includes('Permanent campaign bonuses'));
+    };
+
+    const inspectLong = async (tab) => {
+        const page = await tab.evaluate(`(() => {
+            const name = document.querySelector('.cx-name');
+            const box = name.getBoundingClientRect();
+            return { text: name.textContent, right: box.right, view: document.documentElement.clientWidth, scroll: name.scrollWidth - name.clientWidth };
+        })()`);
+        assert.equal(page.text, LONG_NAME);
+        assert.ok(page.right <= page.view && page.scroll <= 1, 'long character name is clipped');
+    };
+
     await check('headless browser renders all pages cleanly at 1280px and 390px with >= 14px text', async () => {
         const browser = await Browser.start(browserCommand(opts.browser));
         try {
@@ -431,46 +595,119 @@ async function run() {
                 fs.mkdirSync(opts.shots, { recursive: true });
             }
             const routes = [
-                { path: '/', shot: 'home.png', expect: 'Ashbreaker' },
-                { path: `/characters/${slug}`, shot: 'character.png', expect: 'Stampede Aftershock Titan' },
-                { path: '/link', shot: 'link.png', expect: 'Redeem link code' },
-                { path: '/privacy', shot: 'privacy.png', expect: 'Opt-in upload groups' },
+                { name: 'home', path: '/', expect: 'Ashbreaker', shot: true, inspect: inspectHome },
+                { name: 'character', path: `/characters/${slug}`, expect: 'Stampede Aftershock Titan', shot: true, inspect: inspectCharacter },
+                { name: 'link', path: '/link', expect: 'Redeem link code', shot: true },
+                { name: 'privacy', path: '/privacy', expect: 'Opt-in upload groups', shot: true },
+                { name: 'character-campaign', path: `/characters/${campaignSlug}`, expect: 'Mistwalker' },
+                { name: 'character-no-areas', path: `/characters/${noAreasSlug}`, expect: 'Quietus', inspect: inspectNoAreas },
+                { name: 'character-long-name', path: `/characters/${longSlug}`, expect: LONG_NAME, inspect: inspectLong },
             ];
             for (const item of routes) {
-                const tab = await browser.open(base + item.path, { width: 1280, height: 800 });
-                try {
-                    assert.deepEqual(tab.problems, [], `${item.path} (1280) problems: ${tab.problems.join('; ')}`);
-                    assert.equal(await tab.overflow(1280), 0, `${item.path} overflowed 1280px`);
-                    const bodyText = await tab.evaluate('document.body.innerText');
-                    assert.ok(bodyText.includes(item.expect), `${item.path} missing "${item.expect}"`);
-                    const typography = await tab.evaluate(`(() => {
-                        const bodyPx = parseFloat(getComputedStyle(document.body).fontSize);
-                        let minVisible = 999;
-                        for (const el of document.querySelectorAll('a, button, label, th, td, p, span')) {
-                            if (el.classList.contains('sr-only') || !el.offsetParent) continue;
-                            const text = (el.textContent || '').trim();
-                            if (!text) continue;
-                            const px = parseFloat(getComputedStyle(el).fontSize);
-                            if (px < minVisible) minVisible = px;
+                for (const [width, height] of [[1280, 800], [390, 844]]) {
+                    const tab = await browser.open(base + item.path, { width, height });
+                    try {
+                        assert.deepEqual(tab.problems, [], `${item.path} (${width}) problems: ${tab.problems.join('; ')}`);
+                        assert.equal(await tab.overflow(width), 0, `${item.path} overflowed ${width}px`);
+                        const bodyText = await tab.evaluate('document.body.innerText');
+                        assert.ok(bodyText.includes(item.expect), `${item.path} missing "${item.expect}"`);
+                        const typography = await tab.evaluate(`(() => {
+                            const bodyPx = parseFloat(getComputedStyle(document.body).fontSize);
+                            let minVisible = 999;
+                            let smallest = '';
+                            for (const el of document.querySelectorAll('a, button, label, th, td, p, span, b, em, h1, h2, h3, dt, dd, li, summary')) {
+                                if (el.classList.contains('sr-only') || !el.offsetParent) continue;
+                                const text = (el.textContent || '').trim();
+                                if (!text) continue;
+                                const px = parseFloat(getComputedStyle(el).fontSize);
+                                if (px < minVisible) { minVisible = px; smallest = el.tagName + '.' + el.className; }
+                            }
+                            return { bodyPx, minVisible, smallest };
+                        })()`);
+                        assert.ok(typography.bodyPx >= 16, `${item.path} body font ${typography.bodyPx}px < 16px`);
+                        assert.ok(typography.minVisible >= 14, `${item.path} (${width}) smallest visible font ${typography.minVisible}px (${typography.smallest}) < 14px`);
+                        await settleArt(tab);
+                        await item.inspect?.(tab, width);
+                        assert.deepEqual(tab.problems, [], `${item.path} (${width}) problems after art loaded: ${tab.problems.join('; ')}`);
+                        if (opts.shots && item.shot) {
+                            fs.writeFileSync(path.join(opts.shots, `${item.name}-${width}.png`), await tab.screenshot({ fullPage: true }));
                         }
-                        return { bodyPx, minVisible };
-                    })()`);
-                    assert.ok(typography.bodyPx >= 16, `${item.path} body font ${typography.bodyPx}px < 16px`);
-                    assert.ok(typography.minVisible >= 14, `${item.path} smallest visible font ${typography.minVisible}px < 14px`);
-                    if (opts.shots) {
-                        fs.writeFileSync(path.join(opts.shots, item.shot), await tab.screenshot({ fullPage: true }));
+                    } finally {
+                        await tab.close();
                     }
-                } finally {
-                    await tab.close();
                 }
+            }
+        } finally {
+            browser.stopNow();
+        }
+    });
 
-                const narrow = await browser.open(base + item.path, { width: 390, height: 844 });
-                try {
-                    assert.deepEqual(narrow.problems, [], `${item.path} (390) problems: ${narrow.problems.join('; ')}`);
-                    assert.equal(await narrow.overflow(390), 0, `${item.path} overflowed 390px`);
-                } finally {
-                    await narrow.close();
+    await check('a sync without areas clears the stored area art and name, and an empty search keeps the real stage', async () => {
+        const stageStyle = (html, block) => new RegExp(`class="${block} art" style="([^"]*)"`).exec(html)?.[1] ?? '';
+        const sync = await apiReq(base, '/api/v1/upload/sync', {
+            method: 'POST',
+            headers: secondAuthHeaders(),
+            body: samplePayload(['sessions', 'levels', 'rewards'], { name: 'Mistwalker', class: 'Deadeye', level: 47, areaId: 'G4_1_1', areaName: 'Isle of Kin' }),
+        });
+        assert.equal(sync.status, 200);
+
+        const pageHtml = await (await fetch(base + `/characters/${campaignSlug}`)).text();
+        assert.ok(stageStyle(pageHtml, 'cx-stage').includes('act4sailing'), 'character without areas did not fall back to the art for its level');
+        assert.ok(!stageStyle(pageHtml, 'cx-stage').includes('act4trade'), 'character without areas kept its area art');
+        assert.ok(!pageHtml.includes('Isle of Kin'), 'character without areas kept its area name');
+
+        const homeHtml = await (await fetch(base + '/')).text();
+        assert.ok(homeHtml.includes('Mistwalker'));
+        assert.ok(stageStyle(homeHtml, 'stage').includes('act4sailing'), 'home stage did not fall back to the art for the level');
+        assert.ok(!homeHtml.includes('Isle of Kin'), 'home kept the area name of an install that stopped sharing areas');
+        assert.ok(!homeHtml.includes('Unlisted Caravan Road'), 'home kept the area name of a sibling character');
+
+        const noMatch = await (await fetch(base + '/?q=zzzznomatch')).text();
+        assert.ok(noMatch.includes('No synced characters match'));
+        assert.ok(!noMatch.includes('>Sample<') && !noMatch.includes('Sample data'), 'empty search showed the sample on a site with characters');
+        assert.ok(noMatch.includes('Latest sync snapshot'));
+    });
+
+    await check('five characters between level 86 and 94 never overlap on the path', async () => {
+        const cluster = [['Emberlynne', 86], ['Frostwarden', 88], ['Galecaller', 90], ['Stonehollow', 92], ['Tidewright', 94]];
+        for (const [name, level] of cluster) {
+            const res = await apiReq(base, '/api/v1/upload/sync', {
+                method: 'POST',
+                headers: thirdHeaders,
+                body: samplePayload(['sessions', 'levels'], { name, class: 'Stormweaver', level, areaId: 'G1_1', areaName: 'The Riverbank' }),
+            });
+            assert.equal(res.status, 200);
+        }
+        const browser = await Browser.start(browserCommand(opts.browser));
+        try {
+            const tab = await browser.open(base + '/', { width: 1280, height: 800 });
+            try {
+                assert.equal(await tab.overflow(1280), 0);
+                const pins = await tab.evaluate(`[...document.querySelectorAll('.path .pin')].map((pin) => {
+                    const link = pin.querySelector('a');
+                    const box = link.getBoundingClientRect();
+                    return { bare: pin.hasAttribute('data-bare'), label: link.getAttribute('aria-label') ?? link.textContent, left: box.left, right: box.right, top: box.top, bottom: box.bottom };
+                })`);
+                assert.equal(pins.length, 8);
+                const bare = pins.filter((pin) => pin.bare);
+                const flags = pins.filter((pin) => !pin.bare);
+                assert.ok(bare.length >= 1, 'a crowded path kept every name flag');
+                assert.ok(flags.length >= 3, 'a crowded path dropped nearly every name flag');
+                for (const pin of bare) {
+                    assert.match(pin.label, /^\w+, level \d+$/, 'marker without a flag has no accessible name');
+                    assert.ok(pin.right - pin.left >= 24 && pin.bottom - pin.top >= 24, 'marker link is smaller than 24px');
                 }
+                for (let a = 0; a < flags.length; a++) {
+                    for (let b = a + 1; b < flags.length; b++) {
+                        const apart = flags[a].right <= flags[b].left || flags[b].right <= flags[a].left || flags[a].bottom <= flags[b].top || flags[b].bottom <= flags[a].top;
+                        assert.ok(apart, `pin labels ${flags[a].label} and ${flags[b].label} overlap`);
+                    }
+                }
+                if (opts.shots) {
+                    fs.writeFileSync(path.join(opts.shots, 'home-crowded-1280.png'), await tab.screenshot({ fullPage: true }));
+                }
+            } finally {
+                await tab.close();
             }
         } finally {
             browser.stopNow();
@@ -562,6 +799,9 @@ async function run() {
         assert.equal(res.status, 404);
     });
 
+    if (opts.shots) {
+        console.log(`e2e: screenshots in ${opts.shots}`);
+    }
     console.log(`e2e: ${passed} checks passed`);
 }
 

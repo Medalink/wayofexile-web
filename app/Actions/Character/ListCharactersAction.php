@@ -3,6 +3,7 @@
 namespace App\Actions\Character;
 
 use App\Models\Character;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 
 final class ListCharactersAction
@@ -11,10 +12,7 @@ final class ListCharactersAction
 
     public function handle(?string $search = null, int $limit = 50): ListCharactersResult
     {
-        $query = Character::query()
-            ->with('install')
-            ->orderByDesc('last_synced_at')
-            ->orderByDesc('level');
+        $query = $this->newestFirst();
 
         $term = $search !== null ? trim($search) : '';
         if ($term !== '') {
@@ -28,14 +26,28 @@ final class ListCharactersAction
         }
 
         $characters = $query->limit(max(1, min(100, $limit)))->get();
+        $featured = $characters->first();
+        if ($featured === null && $term !== '') {
+            $featured = $this->newestFirst()->first();
+        }
         $totals = $this->totals();
 
         return new ListCharactersResult(
             characters: $characters,
+            featured: $featured,
             totalCharacters: $totals['characters'],
             totalMapsCompleted: $totals['maps'],
             totalSyncs: $totals['syncs'],
         );
+    }
+
+    /** @return Builder<Character> */
+    private function newestFirst(): Builder
+    {
+        return Character::query()
+            ->with('install')
+            ->orderByDesc('last_synced_at')
+            ->orderByDesc('level');
     }
 
     /** @return array{characters: int, maps: int, syncs: int} */
