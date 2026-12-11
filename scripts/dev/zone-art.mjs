@@ -28,7 +28,7 @@ for (const [id, area] of Object.entries(data.areas).sort(([a], [b]) => a.localeC
     areas[id] = art;
 }
 
-const SITE_ACT_ART = { 'Act 4': 'act4sailing', Interlude: 'act4trade', 'To level 100': null };
+const SITE_ACT_ART = { 'Act 4': 'act4sailing', 'To level 100': null };
 const endgame = data.parts.findIndex((part) => part.from >= data.atlas_from);
 const acts = data.parts.map((part, index) => {
     const art = part.name in SITE_ACT_ART ? SITE_ACT_ART[part.name] : part.art_key.slice('zone-'.length, -'.webp'.length);
