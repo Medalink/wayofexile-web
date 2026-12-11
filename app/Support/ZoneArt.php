@@ -9,15 +9,13 @@ final class ZoneArt
     /** @return list<ZoneAct> */
     public static function acts(): array
     {
-        return [
-            new ZoneAct('Act 1', 'Act 1', 1, 15, 'oldforest'),
-            new ZoneAct('Act 2', 'Act 2', 16, 32, 'caravanlandscape'),
-            new ZoneAct('Act 3', 'Act 3', 33, 45, 'act3sacrifice'),
-            new ZoneAct('Act 4', 'Act 4', 46, 53, 'act4sailing'),
-            new ZoneAct('Interlude', 'Interlude', 54, 64, 'act4trade'),
-            new ZoneAct('Maps', 'Maps', 65, 80, 'atlasloadingscreen'),
-            new ZoneAct('To level 100', 'Maps', 81, self::MAX_LEVEL, null),
-        ];
+        /** @var list<array{name: string, place: string, from: int, to: int, art: ?string}> $rows */
+        $rows = config('zone_art.acts');
+
+        return array_map(
+            static fn (array $row): ZoneAct => new ZoneAct($row['name'], $row['place'], $row['from'], $row['to'], $row['art']),
+            $rows,
+        );
     }
 
     public static function actForLevel(?int $level): ZoneAct

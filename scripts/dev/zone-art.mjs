@@ -28,15 +28,31 @@ for (const [id, area] of Object.entries(data.areas).sort(([a], [b]) => a.localeC
     areas[id] = art;
 }
 
+const SITE_ACT_ART = { 'Act 4': 'act4sailing', Interlude: 'act4trade', 'To level 100': null };
+const endgame = data.parts.findIndex((part) => part.from >= data.atlas_from);
+const acts = data.parts.map((part, index) => {
+    const art = part.name in SITE_ACT_ART ? SITE_ACT_ART[part.name] : part.art_key.slice('zone-'.length, -'.webp'.length);
+    if (art !== null && !shipped.has(art)) {
+        throw new Error(`${part.name}: public/art/zones/zone-${art}.webp is missing`);
+    }
+    const place = endgame >= 0 && index >= endgame ? data.parts[endgame].name : part.name;
+    return { name: part.name, place, from: part.from, to: part.to, art };
+});
+
+const quote = (text) => (text === null ? 'null' : `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`);
+const actLines = acts.map((act) => `        ['name' => ${quote(act.name)}, 'place' => ${quote(act.place)}, 'from' => ${act.from}, 'to' => ${act.to}, 'art' => ${quote(act.art)}],`);
 const lines = Object.entries(areas).map(([id, art]) => `        '${id}' => '${art}',`);
 const body = `<?php
 
 return [
     'atlas' => '${atlas}',
+    'acts' => [
+${actLines.join('\n')}
+    ],
     'areas' => [
 ${lines.join('\n')}
     ],
 ];
 `;
 fs.writeFileSync(path.join(root, 'config', 'zone_art.php'), body);
-console.log(`config/zone_art.php: ${lines.length} areas from patch ${data.patch}`);
+console.log(`config/zone_art.php: ${acts.length} acts and ${lines.length} areas from patch ${data.patch}`);

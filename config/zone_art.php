@@ -2,6 +2,15 @@
 
 return [
     'atlas' => 'atlasloadingscreen',
+    'acts' => [
+        ['name' => 'Act 1', 'place' => 'Act 1', 'from' => 1, 'to' => 15, 'art' => 'oldforest'],
+        ['name' => 'Act 2', 'place' => 'Act 2', 'from' => 16, 'to' => 32, 'art' => 'caravanlandscape'],
+        ['name' => 'Act 3', 'place' => 'Act 3', 'from' => 33, 'to' => 45, 'art' => 'act3sacrifice'],
+        ['name' => 'Act 4', 'place' => 'Act 4', 'from' => 46, 'to' => 53, 'art' => 'act4sailing'],
+        ['name' => 'Interlude', 'place' => 'Interlude', 'from' => 54, 'to' => 64, 'art' => 'act4trade'],
+        ['name' => 'Maps', 'place' => 'Maps', 'from' => 65, 'to' => 80, 'art' => 'atlasloadingscreen'],
+        ['name' => 'To level 100', 'place' => 'Maps', 'from' => 81, 'to' => 100, 'art' => null],
+    ],
     'areas' => [
         'BossRush_Area1' => 'atlasloadingscreen',
         'BossRush_Area2' => 'atlasloadingscreen',
