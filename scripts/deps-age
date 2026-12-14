@@ -19,6 +19,8 @@ $packages = [
     ...dockerPackages($root.'/docker'),
 ];
 
+$allowed = allowedEntries($root.'/.deps-allow');
+
 $cachePath = $root.'/storage/deps-age/times.json';
 $cache = is_file($cachePath) ? (json_decode((string) file_get_contents($cachePath), associative: true) ?: []) : [];
 $cutoff = time() - $days * 86400;
@@ -28,6 +30,9 @@ $looked = 0;
 
 foreach ($packages as [$registry, $name, $version]) {
     $key = "{$registry}:{$name}@{$version}";
+    if (isset($allowed[$key]) || isset($allowed["{$registry}:{$name}@" . ltrim($version, 'v')])) {
+        continue;
+    }
     if (! isset($cache[$key])) {
         try {
             $cache[$key] = publishedAt($registry, $name, $version);
@@ -61,6 +66,39 @@ if ($young !== [] || $failed !== []) {
     exit(1);
 }
 echo "deps-age: every locked package is at least {$days} days old.\n";
+
+/** @return array<string, true> */
+function allowedEntries(string $path): array
+{
+    if (! is_file($path)) {
+        return [];
+    }
+    $registryByEcosystem = [
+        'composer' => 'packagist',
+        'npm' => 'npm',
+        'pnpm' => 'npm',
+        'bun' => 'npm',
+    ];
+    $entries = [];
+    foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+        $line = trim($line);
+        if ($line === '' || str_starts_with($line, '#')) {
+            continue;
+        }
+        $parts = preg_split('/\s+/', $line) ?: [];
+        if (count($parts) < 3 || ! str_contains($parts[1], '@')) {
+            throw new RuntimeException('.deps-allow line needs "<ecosystem> <name>@<version> <reason>": '.$line);
+        }
+        $registry = $registryByEcosystem[$parts[0]] ?? null;
+        $at = strrpos($parts[1], '@');
+        if ($registry === null || $at === 0) {
+            throw new RuntimeException('.deps-allow line needs "<ecosystem> <name>@<version> <reason>": '.$line);
+        }
+        $entries["{$registry}:".substr($parts[1], 0, $at).'@'.substr($parts[1], $at + 1)] = true;
+    }
+
+    return $entries;
+}
 
 /** @return list<array{string, string, string}> */
 function composerPackages(string $path): array

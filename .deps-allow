@@ -1,0 +1,2 @@
+composer laravel/framework@13.46.0 Security fix for PKSA-t3j2-z489-s8s7 (https://github.com/laravel/framework/security/advisories/GHSA-4829-mfp9-g3rr); released 2026-12-08, under the 7-day floor
+composer guzzlehttp/guzzle@8.7.0 Security fixes for PKSA-3vmw-783p-b41f and PKSA-kv5x-nfzp-zykx (https://github.com/guzzle/guzzle/security/advisories/GHSA-q8xj-qg45-4pvq, https://github.com/guzzle/guzzle/security/advisories/GHSA-2g6w-c7gx-fxj8); released 2026-12-10, under the 7-day floor
