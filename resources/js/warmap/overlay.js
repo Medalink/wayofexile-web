@@ -4,25 +4,38 @@ export function overlay(canvas, redraw) {
     const ctx = canvas.getContext('2d');
     const controls = document.querySelectorAll('.war-controls, .war-compass, #map-status');
     let reserved = [];
+    let overlayRevision = 0;
+    let lastKey;
+    function invalidate() {
+        overlayRevision++;
+        redraw();
+    }
     const observer = new ResizeObserver(() => {
         reserved = Array.from(controls, el => ({
             x: el.offsetLeft, y: el.offsetTop,
             right: el.offsetLeft + el.offsetWidth, bottom: el.offsetTop + el.offsetHeight,
         }));
-        redraw();
+        invalidate();
     });
     observer.observe(canvas);
     for (const control of controls) observer.observe(control);
     const icons = new Map();
     for (const name of ['Bloodmoon', 'Templars']) {
         const image = new Image();
-        image.onload = redraw;
+        image.onload = invalidate;
         image.src = `/art/warmap/icon-${name.toLowerCase()}.webp`;
         icons.set(name, image);
     }
 
     return (state, view, screen) => {
         const { w, h, zoom, dpr } = view;
+        const key = [
+            canvas.width, canvas.height, view.x, view.y, zoom, state.starter, state.segments,
+            state.selected, state.hover, state.plan.anchor, state.map.data, overlayRevision,
+        ];
+        if (lastKey && key.every((value, i) => value === lastKey[i])) return;
+        lastKey = key;
+
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.font = '600 14px system-ui';

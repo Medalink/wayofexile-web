@@ -67,7 +67,7 @@ function inspect(state) {
 }
 
 function targets(state) {
-    const { plan, faction, route } = state;
+    const { plan, faction, route, selected } = state;
     const { anchor, bonus } = plan;
     const start = anchor ? `<p>Start <button data-castle="${anchor.index}">#${anchor.index} (${anchor.x}, ${anchor.y})</button> <button data-pin="${anchor.index}">Clear</button></p>`
         : '<p class="muted">Pin a castle in Inspector to set your start.</p>';
@@ -76,7 +76,7 @@ function targets(state) {
     if (!faction) return `${mine}${start}<p>Choose your faction to see attackable castles.</p>`;
     return `${mine}${start}
         <p><b>${bonus.count} castles · +${bonus.rarity}% rarity</b>${bonus.count < 100 ? ` · +${bonus.gain}% next` : ''}</p>
-        ${route ? brief(route) : ''}
+        ${selected && !selected.landmark && selected.faction !== faction && selected !== anchor ? brief(route) : ''}
         <h3>${bonus.count ? 'Attackable frontline targets' : 'Nearest targets to Base Camp'}</h3>
         <details><summary>How targets are ranked</summary>
         <p>100 minus strength percentage, minus 10 × log₁₀(commanders + 1), plus 15 for a siege and 10 for Bloodmoon. Higher ranks first.</p>

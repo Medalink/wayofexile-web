@@ -58,13 +58,15 @@ final class GetWarmapAction
     private function autoSync(WarmapLeague $league): void
     {
         Cache::lock("warmap:autosync:{$league->value}", 15)->get(function () use ($league): void {
-            if (WarmapSnapshot::forLeague($league)->exists()) {
+            $backoff = "warmap:autosync:backoff:{$league->value}";
+            if (Cache::has($backoff) || WarmapSnapshot::forLeague($league)->exists()) {
                 return;
             }
 
             try {
                 $this->sync->handle($league);
             } catch (ConnectionException|RequestException|UnexpectedValueException $exception) {
+                Cache::put($backoff, true, 60);
                 report($exception);
             }
         });

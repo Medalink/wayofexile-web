@@ -32,7 +32,14 @@ final class PruneStaleDataAction
                 ->delete();
 
             $events = WarmapEvent::query()->where('occurred_at', '<', $eventCutoff)->delete();
-            $expired = WarmapSnapshot::query()->where('source_updated_at', '<', $snapshotCutoff);
+            $latest = WarmapSnapshot::query()->select('id')
+                ->whereNotNull('castles')
+                ->distinct('league_slug')
+                ->orderBy('league_slug')
+                ->latest('source_updated_at');
+            $expired = WarmapSnapshot::query()
+                ->where('source_updated_at', '<', $snapshotCutoff)
+                ->whereNotIn('id', $latest);
             $snapshots = (clone $expired)->whereNotNull('castles')->update(['castles' => null]);
             $expired->whereNotIn('id', WarmapEvent::query()->select('snapshot_id'))->delete();
 

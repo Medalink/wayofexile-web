@@ -56,9 +56,11 @@ final class WarmapSnapshot extends Model
     /** @return array<string,int>|null */
     public function delta24h(): ?array
     {
+        $target = $this->source_updated_at->subDay();
         $then = self::query()->where('league_slug', $this->league_slug)
             ->whereNotNull('castles')
-            ->whereBetween('source_updated_at', [$this->source_updated_at->subDay()->subHour(), $this->source_updated_at->subDay()])
+            ->where('source_updated_at', '<=', $target)
+            ->where('fetched_at', '>=', $target->subHour())
             ->latest('source_updated_at')
             ->first(['ezomyte_count', 'maraketh_count', 'karui_count']);
 

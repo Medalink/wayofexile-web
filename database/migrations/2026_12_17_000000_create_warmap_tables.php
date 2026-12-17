@@ -24,7 +24,6 @@ return new class extends Migration
             $table->jsonb('castles')->nullable();
             $table->timestampsTz();
             $table->unique(['league_slug', 'source_updated_at']);
-            $table->index(['league_slug', 'source_updated_at']);
         });
 
         Schema::create('warmap_events', static function (Blueprint $table): void {
@@ -42,6 +41,7 @@ return new class extends Migration
             $table->double('relative_strength');
             $table->integer('commanders');
             $table->timestampTz('occurred_at');
+            $table->index('snapshot_id');
             $table->index(['league_slug', 'occurred_at']);
             $table->index(['league_slug', 'castle_index', 'occurred_at']);
         });
