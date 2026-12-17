@@ -97,6 +97,11 @@ function start(initial) {
     function schedule() {
         if (!frame && inView && !document.hidden) frame = requestAnimationFrame(render);
     }
+    const table = $('.war-map');
+    const header = new ResizeObserver(() => {
+        table.style.setProperty('--map-top', table.offsetTop + 'px');
+    });
+    for (const row of document.querySelectorAll('.war-header, .war-stats, .war-tools')) header.observe(row);
     const cam = camera(stage, state, redraw, point => select(point, false));
     const draw = renderer(cam, redraw);
     new IntersectionObserver(([entry]) => {

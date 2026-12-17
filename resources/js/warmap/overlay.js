@@ -13,6 +13,13 @@ function marker(ctx, site, state, art) {
         ctx.strokeStyle = color;
         ctx.stroke();
     }
+    if (r < 5.5 && !selected && !highlighted && !c.flags.UnderAttack) {
+        ring(r * .76, '#080a0d', 2);
+        ctx.fillStyle = c.color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        return;
+    }
     ring(r, '#070809', 3.5);
     ctx.fillStyle = '#0a1018';
     ctx.fill();

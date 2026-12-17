@@ -11,8 +11,8 @@ export function effects(gl, manifest) {
     const smoke = batch('smoke', 900), fire = batch('flame', 900, 2), torch = batch('torch', 500, 2);
     const glow = batch(null, 2400, 1), embers = batch('embers', 8400), trail = batch('trail', 400);
     const dust = batch('dust', 400), wave = batch('shockwave', 100, 3), blast = batch('explosion', 100, 3);
-    const roads = batch(null, 600, 4), troops = batch(null, 5000, 4), sparks = batch(null, 3600, 1);
-    const surface = [roads, troops, sparks], sky = [smoke, dust, glow, wave, fire, torch, embers, trail, blast, fog, mist];
+    const roads = batch(null, 600, 4), troops = batch(null, 1000, 6), sparks = batch(null, 3600, 1);
+    const surface = [fog, mist, roads, troops, sparks], sky = [smoke, dust, glow, wave, fire, torch, embers, trail, blast];
     const a = {}, b = {}, point = {};
 
     function battle(site, view, t) {
@@ -80,6 +80,7 @@ export function effects(gl, manifest) {
     }
 
     function frontlines(map, view, t) {
+        const scale = Math.min(1, view.zoom / 23);
         for (const cell of map.cells) {
             const c = map.byIndex.get(cell.index);
             for (const edge of cell.borders) {
@@ -94,8 +95,8 @@ export function effects(gl, manifest) {
                     const k = cycle(seed+t*(.5+.14*Math.sin(seed)));
                     const f = (i+cycle(seed*.683))/count;
                     const x = a.x+(b.x-a.x)*f + k*k*4, y = a.y+(b.y-a.y)*f;
-                    const w = (intense ? 6 : 4) * (1-k*.5);
-                    sparks(x,y-k*(intense ? 18 : 9),w,w*1.4,1,.44,.06,1.35*(1-k*k));
+                    const w = (intense ? 6 : 4) * (1-k*.5) * scale;
+                    sparks(x,y-k*(intense ? 18 : 9)*scale,w,w*1.4,1,.44,.06,1.35*(1-k*k)*scale);
                 }
             }
         }
@@ -108,15 +109,18 @@ export function effects(gl, manifest) {
             project(view, to.block_x, to.block_y, 0, b);
             const dx = b.x-a.x, dy = b.y-a.y, length = Math.hypot(dx,dy);
             const ink = parseInt(map.byIndex.get(from.index).color.slice(1),16);
-            const n = Math.min(12,3+Math.floor(Math.log2(count))), w = clamp(a.scale*.055,2.6,7);
-            roads((a.x+b.x)/2,(a.y+b.y)/2,length,w*1.9,.16,.105,.07,.51,0,Math.atan2(dy,dx));
+            const n = Math.min(10,3+Math.floor(Math.log2(count))), w = clamp(a.scale*.082,2,10);
+            const spacing = Math.min(length * .09, w * 1.8);
+            const span = spacing * (n-1) / length;
+            const angle = Math.atan2(dy,dx);
+            roads((a.x+b.x)/2,(a.y+b.y)/2,length,w*2.2,.12,.08,.045,.46,0,angle);
+            roads((a.x+b.x)/2,(a.y+b.y)/2,length,w*1.65,.62,.48,.29,.35,0,angle);
             for (let i=0; i<n; i++) {
-                const f = map.fraction*1.18-i*.18/n;
+                const f = map.fraction*(1+span)-i*spacing/length;
                 if (f<0 || f>1) continue;
                 const x = a.x+dx*f, y = a.y+dy*f;
-                troops(x,y,w*1.35,w*1.85,.1,.07,.04,1);
-                troops(x,y-w*.45,w,w,(ink>>16)/255,(ink>>8&255)/255,(ink&255)/255,1);
-                troops(x,y-w,w*.66,w*.55,1,.88,.64,1);
+                const stride = .07 * Math.sin(f*length/w*3.2+i);
+                troops(x,y-w*(1.17+stride),w*1.8,w*2.85,(ink>>16)/255,(ink>>8&255)/255,(ink&255)/255,1);
             }
         }
     }
@@ -125,6 +129,13 @@ export function effects(gl, manifest) {
         if (!state.reducedMotion) {
             frontlines(state.map, view, time);
             march(state.map, view);
+            for (let i=0;i<10;i++) {
+                const w = Math.min(view.w,view.h*2.1)*(.46+.09*(i%3));
+                const x = (i%5)*view.w*.26 + Math.sin(time*.13+i*3.7)*view.w*.115;
+                const y = (i<5 ? 0 : view.h) + Math.cos(time*.18+i*9)*view.h*.09;
+                const cloud = i%2 ? fog : mist;
+                cloud(x,y,w,w*.48,.63,.69,.8,.33);
+            }
         }
         const route = state.route;
         if (route || state.selected) {
@@ -158,13 +169,6 @@ export function effects(gl, manifest) {
             project(view,c.x+.16*site.size,c.y-.26*site.size,.48*site.size,point);
             glow(point.x,point.y,w*2,w*2,1,.37,.037,.67+.16*Math.sin(t*7));
             torch(point.x,point.y-w*.26,w,w*1.47,1,.68,.27,.85,t*.8);
-        }
-        for (let i=0;i<10;i++) {
-            const w = view.w*(.46+.09*(i%3));
-            const x = (i%5)*view.w*.26 + Math.sin(time*.13+i*3.7)*view.w*.115;
-            const y = (i<5 ? 0 : view.h) + Math.cos(time*.18+i*9)*view.h*.09;
-            const cloud = i%2 ? fog : mist;
-            cloud(x,y,w,w*.48,.63,.69,.8,.33);
         }
         draw(view,sky);
     }

@@ -330,7 +330,7 @@
   .war-total { font-size: 14px; justify-content: space-between; inline-size: 100%; }
   .war-tools { gap: 5px; padding-block: 10px; }
   .war-tools button { padding-inline: 7px; flex: 1 0 auto; }
-  .war-map:has(#timeline:not([hidden])) { block-size: 540px; }
+  .war-map:has(#timeline:not([hidden])) { min-block-size: 540px; }
   #timeline { padding: 8px 12px; gap: 4px; }
   .war-track { flex-basis: 100%; }
   .war-times { display: grid; grid-template-columns: 1fr auto; }
@@ -339,7 +339,7 @@
   #timeline button { padding-inline: 8px; flex: auto; min-inline-size: 44px; }
   .war-tools #castle-search { flex: 1 1 100%; }
   #castle-search { inline-size: auto; }
-  .war-map { block-size: clamp(330px, 41dvh, 420px); }
+  .war-map { block-size: max(330px, 100dvh - var(--map-top, 440px)); }
   .war-controls { inset: auto 10px 10px auto; }
   #map-status { inset: 12px auto auto 10px; }
 }

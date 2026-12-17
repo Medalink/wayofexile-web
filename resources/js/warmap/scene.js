@@ -24,6 +24,8 @@ function separateCrowns(sites) {
 export function layout(state, view) {
     const { map, sites } = state;
     view.perspective = view.cos ? view.zoom / Math.max(view.focal, view.zoom * 6) : 0;
+    const detail = Math.min(1, view.zoom / 18);
+    const minimum = (view.w < 500 ? 6 : 8) * detail;
     sites.length = map.cells.length;
     for (let i = 0; i < sites.length; i++) {
         const cell = map.cells[i], c = map.byIndex.get(cell.index);
@@ -36,10 +38,10 @@ export function layout(state, view) {
         const ceiling = Math.min(cell.nearest * .91, 2.35 + weight * 1.25);
         s.size = Math.min(ceiling, Math.max(natural, floor / s.scale));
         s.d = s.size * s.scale;
-        s.r = Math.max(view.w < 500 ? 6 : 8, Math.min(32, s.d * .19, cell.nearest * s.scale * .3));
-        const lift = (heights[c.team] * view.cos + .27 * view.sin) * s.d + s.r;
         const space = cell.nearest * s.scale;
-        const offset = Math.min(lift, Math.max(0, (space - 10) * .77));
+        s.r = Math.max(minimum, Math.min(32, s.d * .19, space * .3));
+        const lift = (heights[c.team] * view.cos + .27 * view.sin) * s.d + s.r;
+        const offset = Math.min(lift, Math.max(0, (space - 10 * detail) * .77));
         s.cx = s.x;
         s.cy = s.y - offset;
         s.light = state.visible.has(c) ? 1 : .28;

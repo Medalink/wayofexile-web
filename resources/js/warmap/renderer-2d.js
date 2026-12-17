@@ -37,7 +37,7 @@ export function renderer2D(canvas, art) {
         ctx.lineCap = 'square';
         for (const [color, { path, width }] of strokes) {
             ctx.strokeStyle = color;
-            ctx.lineWidth = width / zoom;
+            ctx.lineWidth = Math.max(.8, width * Math.min(1.55, zoom / 24)) / zoom;
             ctx.stroke(path);
         }
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

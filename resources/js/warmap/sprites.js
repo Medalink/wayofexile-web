@@ -32,7 +32,32 @@ flat in vec2 cell;
 flat in float lod;
 in vec4 color;
 out vec4 frag;
+
+vec4 soldier(vec2 p) {
+    vec3 brass = vec3(1.,.8,.42), iron = vec3(.23,.2,.18);
+    float shaft = abs(p.x-.62+.14*p.y);
+    if (shaft < .064 && p.y < .72) return vec4(brass*.75,1.);
+    if (abs(p.y+.78)*.65+shaft < .14) return vec4(1.,.93,.75,1.);
+    vec2 shield = (p-vec2(-.22,.33))*vec2(1.88,2.74);
+    float radius = length(shield);
+    if (radius < 1.) {
+        float light = .78-.32*shield.x-.36*shield.y;
+        vec3 metal = radius > .79 || radius < .26 ? brass : color.rgb*1.4;
+        return vec4(metal*light,1.);
+    }
+    vec2 helm = (p-vec2(-.04,-.2))*vec2(2.65,4.2);
+    if (length(helm)<1.) return vec4(helm.y > .24 ? iron : brass*(.93-.38*helm.x-.35*helm.y),1.);
+    if (abs(p.x)<.5+p.y*.2 && p.y>-.06 && p.y<.72) return vec4(color.rgb*(.78-.5*p.x),1.);
+    if (abs(abs(p.x)-.25)<.13 && p.y>.6 && p.y<.91) return vec4(iron,1.);
+    float shadow = length((p-vec2(0.,.8))*vec2(1.,4.));
+    return vec4(.05,.03,.01,.7*(1.-smoothstep(.3,1.,shadow)));
+}
+
 void main(){
+    if (mode==6) {
+        frag = soldier(uv*2.-1.);
+        return;
+    }
     vec2 delta = uv * 2. - 1.;
     vec2 inset = exp2(ceil(lod)) * .5 * grid / vec2(textureSize(sheet, 0));
     vec4 c = textureLod(sheet,(cell+clamp(uv,inset,1.-inset))/grid,lod);
