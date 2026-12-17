@@ -21,7 +21,7 @@ final class GetWarmapAction
         $key = 'warmap:'.$league->value;
         $ttl = (int) config('wayofexile.warmap.cache_seconds');
         $cached = $ttl > 0 ? Cache::get($key) : null;
-        if (is_array($cached)) {
+        if (is_array($cached) && isset($cached['recentFlips'])) {
             return new GetWarmapResult(...$cached);
         }
 
@@ -46,6 +46,7 @@ final class GetWarmapAction
             momentum24h: $this->momentum($league, $snapshot),
             castles: $graph['castles'],
             events: $snapshot === null ? [] : $this->events($snapshot),
+            recentFlips: $snapshot === null ? [] : WarmapEvent::recentFlips($league->value, $snapshot->source_updated_at),
         );
 
         if ($ttl > 0 && $snapshot !== null) {

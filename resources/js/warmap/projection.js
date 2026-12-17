@@ -1,12 +1,13 @@
 export const bounds = { left: -24.5, right: 24.5, near: -2.5, far: 23.5 };
 
 export function lens(view, enabled) {
+    view.focal = Math.max(600, view.w * 1.24);
+    if (view.fitStretch && enabled === !!view.cos) return;
     const pitch = 33 * Math.PI / 180;
     view.sin = enabled ? Math.sin(pitch) : 1;
     view.cos = enabled ? Math.cos(pitch) : 0;
     view.stretch = enabled ? 1.7 : 1;
     view.fitStretch = view.stretch;
-    view.focal = Math.max(600, view.w * 1.24);
 }
 
 export function fit(view, points) {

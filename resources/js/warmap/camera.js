@@ -130,7 +130,7 @@ export function camera(stage, state, redraw, select) {
                 result = site.castle;
             }
         }
-        if (best > 3) {
+        if (!result) {
             for (const box of state.plates) {
                 if (p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom) return box.castle;
             }

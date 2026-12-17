@@ -1,5 +1,5 @@
 const washes = ['#738574', '#b5945c', '#4d6835'];
-const scale = 26, width = 56 * scale, height = 32 * scale;
+const scale = 12, width = 56 * scale, height = 32 * scale;
 const cx = width / 2, cy = 26 * scale;
 
 function texture(ctx, source, fallback) {
@@ -10,7 +10,26 @@ function texture(ctx, source, fallback) {
     return pattern;
 }
 
-function terrain(cells, soils) {
+function surface(w = width, h = height) {
+    const layer = document.createElement('canvas');
+    layer.width = w;
+    layer.height = h;
+    return layer.getContext('2d');
+}
+
+function materials(soils) {
+    return washes.map((wash, i) => {
+        const ctx = surface();
+        ctx.fillStyle = texture(ctx, soils?.[i], wash);
+        ctx.fillRect(0, 0, width, height);
+        ctx.globalAlpha = .29;
+        ctx.fillStyle = wash;
+        ctx.fillRect(0, 0, width, height);
+        return ctx.canvas;
+    });
+}
+
+function terrain(cells, tiles, outline, layer) {
     const fills = washes.map(() => new Path2D());
     for (const { team, edges } of cells) {
         const shape = fills[team];
@@ -18,33 +37,17 @@ function terrain(cells, soils) {
         for (const { b } of edges) shape.lineTo(b.x, b.y);
         shape.closePath();
     }
-    const layer = document.createElement('canvas');
-    layer.width = width;
-    layer.height = height;
-    const ctx = layer.getContext('2d');
-    const land = document.createElement('canvas');
-    land.width = width;
-    land.height = height;
-    const paint = land.getContext('2d');
+    const paint = surface();
     for (let i = 0; i < fills.length; i++) {
-        ctx.clearRect(0, 0, width, height);
-        ctx.setTransform(scale, 0, 0, -scale, cx, cy);
-        ctx.filter = 'blur(8px)';
-        ctx.fill(fills[i]);
-        ctx.resetTransform();
-        ctx.filter = 'none';
-        ctx.globalCompositeOperation = 'source-in';
-        ctx.fillStyle = texture(ctx, soils?.[i], washes[i]);
-        ctx.fillRect(0, 0, width, height);
-        ctx.globalCompositeOperation = 'source-atop';
-        ctx.globalAlpha = .29;
-        ctx.fillStyle = washes[i];
-        ctx.fillRect(0, 0, width, height);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = 'source-over';
-        paint.drawImage(layer, 0, 0);
+        outline.clearRect(-28, -6, 56, 32);
+        outline.fill(fills[i]);
+        layer.globalCompositeOperation = 'copy';
+        layer.drawImage(tiles[i], 0, 0);
+        layer.globalCompositeOperation = 'destination-in';
+        layer.drawImage(outline.canvas, 0, 0, width, height);
+        paint.drawImage(layer.canvas, 0, 0);
     }
-    return land;
+    return paint.canvas;
 }
 
 export function renderer2D(canvas, art) {
@@ -54,15 +57,19 @@ export function renderer2D(canvas, art) {
     ash.addColorStop(.53, '#291a1280');
     ash.addColorStop(1, '#301c0c00');
     const cache = new WeakMap();
-    let textures, scrub;
+    let textures, scrub, tiles, outline, layer;
     return (state, { w, h, dpr, x, y, zoom }) => {
         const cells = state.map.cells;
         if (!scrub || textures !== art.soils) {
             textures = art.soils;
+            tiles = materials(textures);
+            outline ??= surface(112, 64);
+            outline.setTransform(2, 0, 0, -2, 56, 52);
+            layer ??= surface();
             scrub = texture(ctx, textures?.[0], '#574f37');
         }
         const entry = cache.get(cells);
-        if (!entry || entry.textures !== textures) cache.set(cells, { textures, land: terrain(cells, textures) });
+        if (!entry || entry.textures !== textures) cache.set(cells, { textures, land: terrain(cells, tiles, outline, layer) });
         const land = cache.get(cells).land;
         const ratio = zoom / scale;
         ctx.setTransform(dpr * ratio, 0, 0, dpr * ratio, (w / 2 - x * zoom) * dpr, (h / 2 + y * zoom) * dpr);

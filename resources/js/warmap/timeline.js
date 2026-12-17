@@ -90,12 +90,16 @@ export function timeline(live, window) {
         frames.push(previous);
     }
     const feed = window.events.map(event => ({ at: Date.parse(event.occurred_at) / 1000, event }));
-    return { frames, live, events, feed, latest: Date.parse(live.meta.sourceUpdatedAt) / 1000 };
+    const flips = window.recentFlips?.slice() ?? [];
+    for (const { at, event } of feed) {
+        if (at > frames[0].at && event.event_type === 'flipped') flips.push({ index: event.castle_index, at });
+    }
+    return { frames, live, events, feed, flips, latest: Date.parse(live.meta.sourceUpdatedAt) / 1000 };
 }
 
 export function snapshot(live) {
     const at = Date.parse(live.meta.sourceUpdatedAt) / 1000 || 0;
-    return timeline(live, { frames: [{ at, changes: live.castles, removed: [] }], events: live.events });
+    return timeline(live, { frames: [{ at, changes: live.castles, removed: [] }], events: live.events, recentFlips: live.recentFlips });
 }
 
 function prepare(live, owners, left, right) {
@@ -123,7 +127,7 @@ function prepare(live, owners, left, right) {
         samples.push({ castle, account, faction, from, next: interpolate ? next : null });
     }
     const lords = [...accounts.values()];
-    data.stats = { factions, topAccounts: [], totalCommanders: 0, underAttackCount };
+    data.stats = { factions, hotspots: live.stats.hotspots, topAccounts: [], totalCommanders: 0, underAttackCount };
     return { map, samples, lords, effects: [] };
 }
 
@@ -149,7 +153,7 @@ function interpolate(frame, fraction) {
     map.fraction = fraction;
 }
 
-export function stateAt({ frames, live, events, feed, latest }, time, effectDuration) {
+export function stateAt({ frames, live, events, feed, flips, latest }, time, effectDuration) {
     const t = Math.max(frames[0].at, Math.min(frames.at(-1).at, time));
     let i = frames.length - 1;
     while (i && frames[i].at > t) i--;
@@ -170,7 +174,7 @@ export function stateAt({ frames, live, events, feed, latest }, time, effectDura
     } else {
         for (const event of live.events) rows.push(event);
     }
-    map.tactics.update(map);
+    map.tactics.update(map, map.data.historical ? flips : live.recentFlips);
     map.transitions.length = 0;
     for (const change of events) {
         const duration = effectDuration(change);

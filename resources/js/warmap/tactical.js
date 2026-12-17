@@ -73,7 +73,7 @@ function badge(ctx, mark, x, y, width) {
 function plate(ctx, mark, x, top, title) {
     const { castle, rank, type } = mark;
     const ink = colors[castle.team], health = castle.relative_strength < .25 ? weak : ink;
-    const label = labels[type] ?? (rank ? 'Rank ' + rank : '');
+    const label = labels[type] ?? (rank ? 'Strength rank ' + rank : '');
     const left = x-73;
     ctx.fillStyle = background;
     ctx.fillRect(left, top, 146, 34 + (title ? 21 : 0));
@@ -97,7 +97,8 @@ function plate(ctx, mark, x, top, title) {
     ctx.fillRect(left+6,y+13,134*castle.relative_strength,4);
     if (label) {
         ctx.fillStyle = type === 'rank' ? ink : type === 'flip' ? flip : weak;
-        ctx.fillRect(x-34,y+22,68,20);
+        const width = rank ? 140 : 68;
+        ctx.fillRect(x-width/2,y+22,width,20);
         ctx.fillStyle = background;
         ctx.fillText(label,x,y+32);
     }
@@ -129,7 +130,7 @@ function place(ctx, state, view, mark, close) {
         const bottom = Math.round(site.cy + (side ? height/2 : -site.r*.77-3));
         const top = bottom - height, left = x-width/2, right = x+width/2;
         if (top < 5 || bottom > limit || left < 4 || right > view.w-4) continue;
-        if (!close && top < 105 && (left < 323 || right > view.w-179)) continue;
+        if (!close && top < 105 && (left < 323 || right > view.w-240)) continue;
         if (!fits(state,left,top,right,bottom,site)) continue;
         const box = site.box ??= {};
         box.left = left;

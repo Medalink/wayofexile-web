@@ -81,7 +81,7 @@ final class GetWarmapReplayAction
         $at = max($first->getTimestamp(), min($last->getTimestamp(), $cursor));
         $start = CarbonImmutable::createFromTimestampUTC($at)->startOfHour()->subMinutes(20);
         $end = $start->addMinutes(80);
-        $key = implode(':', ['warmap', 'timeline', $league->value, $first->getTimestamp(), $last->getTimestamp(), $start->getTimestamp()]);
+        $key = implode(':', ['warmap', 'timeline-v2', $league->value, $first->getTimestamp(), $last->getTimestamp(), $start->getTimestamp()]);
 
         $data = Cache::remember($key, $ttl, function () use ($query, $league, $first, $last, $start, $end): array {
             $before = (clone $query)->where('source_updated_at', '<', $start)->latest('source_updated_at')->first(['source_updated_at']);
@@ -113,7 +113,9 @@ final class GetWarmapReplayAction
                 $previous = $castles;
             }
 
-            return [$first->getTimestamp(), $last->getTimestamp(), [], $frames, array_values($feed->all())];
+            $flips = WarmapEvent::recentFlips($league->value, $bounds[0]);
+
+            return [$first->getTimestamp(), $last->getTimestamp(), $flips, $frames, array_values($feed->all())];
         });
 
         $flips = null;
@@ -127,6 +129,6 @@ final class GetWarmapReplayAction
             }
         }
 
-        return new WarmapWindow($data[0], $data[1], $data[3], $data[4], $flips);
+        return new WarmapWindow($data[0], $data[1], $data[3], $data[4], $flips, $data[2]);
     }
 }

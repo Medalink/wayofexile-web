@@ -15,9 +15,9 @@ export function wildernessSites(cells) {
             const x = cx + along * Math.cos(angle) - across * Math.sin(angle);
             const y = cy + along * Math.sin(angle) + across * Math.cos(angle);
             const distance = Math.min(1, (22 - y) / 6);
+            const size = (1.65 + 1.65 * random()) * distance * (1 - Math.abs(along) * .16);
             if (distance < .4 || Math.hypot(x, y) < 3) continue;
             if (cells.some(c => (x - c.x) ** 2 + (y - c.y) ** 2 < (claimRadius + .95) ** 2)) continue;
-            const size = (1.65 + 1.65 * random()) * distance * (1 - Math.abs(along) * .16);
             sites.push({ x, y, size, rock });
         }
     }

@@ -1,5 +1,5 @@
 import { camps, wildernessSites } from './camp.js';
-import { attributes, bind, lighting, program, projection, shade } from './gpu.js';
+import { attributes, bind, lighting, program, projection, shade, texture } from './gpu.js';
 
 const vertex = projection + lighting + `
 layout(location=0) in vec3 pos;
@@ -32,6 +32,12 @@ uniform bool scenery;
 uniform vec4 lens;
 void main() {
     vec4 c = texture(albedo,uv);
+    if (quality == 2) {
+        if (c.a < .4 || point.y < -.012) discard;
+        float light = .84 + .73 * max(0.,dot(N,sun));
+        frag = vec4(atmosphere(c.rgb*light*state.y,-point.z),1.);
+        return;
+    }
     vec3 n = normalize(N);
     vec3 a = dFdx(point), b = dFdy(point);
     vec2 x = dFdx(uv), y = dFdy(uv);
@@ -60,6 +66,32 @@ void main() {
         if (lens.w > 0.) col = mix(col,vec3(.78,.65,.48),.6*smoothstep(7.,24.,-point.z));
     }
     frag = vec4(atmosphere(col*state.y,-point.z),1.);
+}`;
+
+const billboardVertex = projection + `
+layout(location=3) in vec4 instance;
+layout(location=4) in vec2 status;
+uniform vec3 sprite;
+out vec2 uv;
+out float light;
+void main() {
+    uv = vec2(float(gl_VertexID & 1),float(gl_VertexID >> 1));
+    vec2 offset = (uv - sprite.xy) / sprite.z;
+    offset.y += instance.w;
+    gl_Position = project(vec3(instance.x,0.,-instance.y));
+    gl_Position.xy += offset * vec2(2.,-2.) * camera.z * instance.z / lens.xy;
+    light = status.y;
+}`;
+
+const billboardFragment = `
+in vec2 uv;
+in float light;
+uniform sampler2D albedo;
+out vec4 frag;
+void main() {
+    vec4 color = texture(albedo,uv);
+    if (color.a < .4) discard;
+    frag = vec4(color.rgb*light,1.);
 }`;
 
 function shadowMap(gl) {
@@ -113,7 +145,14 @@ export function fortresses(gl, manifest, assets, factions) {
         }
     }
     install(factions);
-    let changed = true;
+    let changed = true, billboard;
+    function billboards(sources) {
+        billboard = program(gl, billboardVertex, billboardFragment);
+        sources.forEach((source, i) => {
+            const { anchor, footprint } = manifest.files[factions[i] + '-512.webp'];
+            meshes[i].sprite = { anchor, footprint, image: texture(gl, source) };
+        });
+    }
     function put(id, x, y, size, sink, fire, light) {
         const group = meshes[id], data = group.data;
         const i = group.count++ * 6;
@@ -128,6 +167,18 @@ export function fortresses(gl, manifest, assets, factions) {
     function draw(view, time, shadow = false) {
         gl.enable(gl.DEPTH_TEST);
         gl.disable(gl.BLEND);
+        const distant = billboard && view.quality === 2 && view.cos && view.zoom <= 49;
+        if (distant) {
+            const u = billboard(view);
+            for (let i = 0; i < factions.length; i++) {
+                const { count, vao, sprite } = meshes[i];
+                if (!count) continue;
+                gl.bindVertexArray(vao);
+                bind(gl, u.albedo, 0, sprite.image);
+                gl.uniform3f(u.sprite, sprite.anchor[0], sprite.anchor[1], sprite.footprint);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+            }
+        }
         const u = (shadow ? caster : model)(view);
         gl.uniform1i(u.shadow, shadow);
         if (!shadow) {
@@ -135,7 +186,7 @@ export function fortresses(gl, manifest, assets, factions) {
             bind(gl, u.depth, 2, depth);
         }
         for (const group of meshes) {
-            if (!group.count) continue;
+            if (!group.count || distant && group.sprite) continue;
             if (!shadow) {
                 gl.uniform1i(u.foliage, group === meshes[6]);
                 gl.uniform1i(u.scenery, group === meshes[6] || group === meshes[7]);
@@ -154,6 +205,7 @@ export function fortresses(gl, manifest, assets, factions) {
         for (const group of meshes) group.count = 0;
         for (const site of sites) {
             const { castle: c, size, model, sink, fire, light } = site;
+            if (view.quality === 2 && (site.x < -site.d || site.x > view.w + site.d || site.y < -site.d || site.y > view.h + site.d)) continue;
             put(meshes[model] ? model : c.team, c.x, c.y, size, sink, fire, light);
             if (site.siege > 0 && meshes[4]) {
                 put(4, c.x + .8 * size, c.y - .42 * size, .42 * size, 1 - site.siege, 0, light);
@@ -174,7 +226,7 @@ export function fortresses(gl, manifest, assets, factions) {
             gl.bindBuffer(gl.ARRAY_BUFFER, group.instances);
             gl.bufferSubData(gl.ARRAY_BUFFER, 0, group.data, 0, group.count * 6);
         }
-        if (!changed) return;
+        if (!changed || view.quality === 2) return;
         gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
         gl.viewport(0, 0, 2048, 2048);
         gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -182,5 +234,5 @@ export function fortresses(gl, manifest, assets, factions) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         changed = false;
     }
-    return { install, update, draw, depth };
+    return { install, billboards, update, draw, depth };
 }

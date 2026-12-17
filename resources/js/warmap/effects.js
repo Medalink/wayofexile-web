@@ -13,11 +13,12 @@ export function effects(gl, manifest) {
     const glow = batch(null, 2400, 1), embers = batch('embers', 8400), trail = batch('trail', 400);
     const dust = batch('dust', 400), wave = batch('shockwave', 100, 3), blast = batch('explosion', 100, 3);
     const roads = batch(null, 600, 4), troops = batch(null, 1000, 6), sparks = batch(null, 3600, 1);
-    const surface = [scorch, roads, troops, sparks], sky = [smoke, dust, glow, wave, fire, torch, embers, trail, blast, flags];
+    const surface = [scorch, roads, troops, sparks], sky = [smoke, dust, wave, embers, trail, blast];
+    const fixtures = [glow, fire, torch, flags];
     const a = {}, b = {}, point = {};
 
     function battle(site, view, t) {
-        const { x, d, castle: c, siege, phase } = site;
+        const { x, d, castle: c, siege, phase, depth } = site;
         const flip = phase >= 0;
         const collapse = flip ? Math.max(0, Math.min(1, (phase - .14) * 4, (1 - phase) * 3)) : 0;
         const y = site.y - d * (.44 - .28 * collapse);
@@ -35,9 +36,9 @@ export function effects(gl, manifest) {
             const px = x + Math.cos(i * 3.81) * d * .21;
             const py = y + Math.sin(i * 3.81) * d * .108;
             const r = Math.max(9, d * (.32 + .11*Math.sin(i*38) + .05*Math.sin(6*t+i)));
-            glow(px, py-r*.13, r*1.1, r*1.2, 1, .27, .02, .28*flameStrength);
+            glow(px, py-r*.13, r*1.1, r*1.2, 1, .27, .02, .28*flameStrength,0,0,depth);
             const flame = i % 3 ? fire : torch;
-            flame(px, py-r*.26, r*1.25, r*1.18, 1,.62,.19,.77*flameStrength, t*.78+i*.36);
+            flame(px, py-r*.26, r*1.25, r*1.18, 1,.62,.19,.77*flameStrength, t*.78+i*.36,0,depth);
         }
         for (let i = 0; i < (54 >> view.quality); i++) {
             const k = cycle(t * (.37+.15*Math.sin(i)) + i*.617);
@@ -66,11 +67,11 @@ export function effects(gl, manifest) {
                 const angle = Math.atan2(dy+d*.31+4*arc*(1-2*f),dx);
                 const len = Math.max(d*.58,25);
                 trail(px+Math.cos(angle)*len*.4,py+Math.sin(angle)*len*.4,len,len*.21,1,.47,.13,siege,0,angle);
-                glow(px,py,len*.23,len*.23,1,.53,.09,1.6*siege);
+                glow(px,py,len*.23,len*.23,1,.53,.09,1.6*siege,0,0,depth);
             } else {
                 const p = (k-.74)/.26;
                 dust(x,y,d*1.15,d*.93,.99,.79,.51,.84*siege,p);
-                glow(x,y,d*.8,d*.8,1,.36,.09,(1-p)*siege);
+                glow(x,y,d*.8,d*.8,1,.36,.09,(1-p)*siege,0,0,depth);
             }
             if (++j === 3) break;
         }
@@ -158,26 +159,27 @@ export function effects(gl, manifest) {
 
     function above(state, view, time) {
         for (const site of state.sites) {
-            const { x, y, d, castle: c } = site;
+            const { x, y, d, castle: c, depth } = site;
             if (x < -d*2 || y < -d || x>view.w+d*2 || y>view.h+d*2) continue;
             const ink = inks[site.phase >= 0 && site.phase < .4 ? site.from : site.team];
             const wFlag = site.r * 2;
-            flags(site.cx,site.cy+wFlag*.18,wFlag,wFlag*1.34,ink[0],ink[1],ink[2],site.light,c.index*.61+time*2.094);
+            flags(site.cx,site.cy+wFlag*.18,wFlag,wFlag*1.34,ink[0],ink[1],ink[2],site.light,c.index*.61+time*2.094,0,depth);
             if (state.reducedMotion || site.light < 1) continue;
             const t = time+c.index*1.73;
             if (hot(c) || site.siege || site.phase >= 0) battle(site, view, site.phase >= 0 && !site.siege ? site.phase*2 : t);
             if (d > 28 && c.commanders) {
                 const size = clamp(d*.085, 3, 18);
                 const px = site.x - d*.4, py = site.y + d*.22;
-                glow(px,py,size*2.7,size*1.7,1,.38,.045,.64);
-                fire(px,py-size*.6,size*1.58,size*2.2,1,.72,.26,1.1,t);
+                glow(px,py,size*2.7,size*1.7,1,.38,.045,.64,0,0,depth);
+                fire(px,py-size*.6,size*1.58,size*2.2,1,.72,.26,1.1,t,0,depth);
             }
             const w = clamp(d*.14,4,42);
             project(view,c.x+.16*site.size,c.y-.26*site.size,.48*site.size,point);
-            glow(point.x,point.y,w*2,w*2,1,.37,.037,.67+.16*Math.sin(t*7));
-            torch(point.x,point.y-w*.26,w,w*1.47,1,.68,.27,.85,t*.8);
+            glow(point.x,point.y,w*2,w*2,1,.37,.037,.67+.16*Math.sin(t*7),0,0,depth);
+            torch(point.x,point.y-w*.26,w,w*1.47,1,.68,.27,.85,t*.8,0,depth);
         }
         draw(view,sky);
+        draw(view,fixtures,true);
     }
     return { below, above, sheets };
 }

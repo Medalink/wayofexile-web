@@ -15,7 +15,7 @@
                 <a href="{{ route('warmap', ['league' => $league['slug']]) }}" data-league="{{ $league['slug'] }}" title="{{ $league['label'] }}" @if($league['slug'] === $warmap->league['slug']) aria-current="page" @endif>{{ $league['shortLabel'] }}</a>
             @endforeach
         </nav>
-        <input type="search" id="castle-search" aria-label="Find castles by account, number or coordinates" placeholder="Account, #castle or x,y">
+        <input type="search" id="castle-search" aria-label="Find castles by account, number or coordinates" placeholder="Account, # or x,y">
         <div class="war-update">
             <span id="updated" role="status">{{ $warmap->meta['sourceUpdatedAt'] ?? 'Awaiting castle data' }}</span>
             <button id="replay" aria-pressed="false" aria-controls="timeline" hidden>Replay</button>
@@ -23,22 +23,27 @@
         </div>
         <button id="tactics" aria-pressed="true" hidden>Tactics</button>
         <button id="filters" aria-expanded="false" aria-controls="filters-panel" hidden>Filters</button>
+        <button id="collapse" aria-controls="intel" aria-expanded="true" hidden>Hide panel</button>
     </header>
 
     <div class="war-stats">
         @foreach($warmap->stats['factions'] as $name => $standing)
             <div data-standing="{{ $name }}" style="--team: {{ $standing['color'] }}; --painting:url(/art/warmap/banner-{{ strtolower($name) }}.webp)">
-                <button data-filter="{{ $name }}" aria-pressed="false"><i></i>{{ $name }} <b>{{ $standing['castles'] }}</b></button>
-                <div class="ranks"></div>
+                <button data-filter="{{ $name }}" aria-pressed="false"><i></i>{{ $name }} <b>{{ $standing['castles'] }}</b><span class="war-delta"></span></button>
+                <div class="ranks" role="group" aria-label="{{ $name }} castles by strength"></div>
             </div>
         @endforeach
     </div>
 
+    <div class="war-share" aria-hidden="true">
+        @foreach($warmap->stats['factions'] as $standing)
+            <i style="--team: {{ $standing['color'] }}; flex-grow: {{ $standing['castles'] }}"></i>
+        @endforeach
+    </div>
     <div class="war-tools" id="filters-panel" hidden>
         <button data-filter="siege" aria-pressed="false">Under Attack</button>
         <button data-filter="front" aria-pressed="false">Frontline</button>
         <button data-filter="weak" aria-pressed="false">Weak &lt; 25%</button>
-        <button id="collapse" aria-controls="intel" aria-expanded="true">Hide panel</button>
     </div>
     <div class="war-workspace" hidden>
         <div class="war-map">
@@ -50,10 +55,11 @@
                 </div>
                 <div id="tactical-summary" hidden>
                     <details id="leaders" open>
-                        <summary>Strongest castles <span>Commanders</span></summary>
+                        <summary>Castles by strength <span>Commanders</span></summary>
                         <div></div>
                     </details>
                     <div class="war-key">
+                        <span>Strength rank · 1+ commander</span>
                         <span>▼ &nbsp; Weak &lt; 25%</span>
                         <span>➜ &nbsp; Weakest enemy</span>
                         <span>Flipped &lt; 1 hour</span>

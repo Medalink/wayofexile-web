@@ -37,7 +37,7 @@ export async function rendererGL(gl, manifest, redraw, current, fallback) {
     const models = fortresses(gl, manifest, assets, factions);
     const terrain = ground(gl, assets, models.depth);
     const fx = effects(gl, manifest);
-    let pending = true, props = true, loading = 0;
+    let pending = true, props = true, loading = 0, billboards = false;
     function defer(task) {
         loading++;
         requestAnimationFrame(async () => {
@@ -64,6 +64,13 @@ export async function rendererGL(gl, manifest, redraw, current, fallback) {
         }));
     }
     return (state, view, time, changed) => {
+        if (view.quality === 2 && !billboards) {
+            billboards = true;
+            defer(async () => {
+                const sources = await Promise.all(factions.map(name => image(name + '-512.webp')));
+                if (current()) models.billboards(sources);
+            });
+        }
         if (changed) models.update(state.sites, view, state.map.cells);
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
         gl.clearColor(.028, .043, .061, 1);

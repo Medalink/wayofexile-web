@@ -10,11 +10,19 @@ const commanders = c => `<span data-commanders="${c.index}"></span>`;
 const date = time => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const owner = name => `<button class="war-owner" data-owner="${escape(name)}">${escape(name)}</button>`;
 
+function tacticalStatus(c) {
+    const target = c.suggestedTarget;
+    let text = c.relative_strength < .25 ? 'Weak' : '';
+    if (c.flipped) text += (text ? ' · ' : '') + 'Flipped in the last hour';
+    if (target) text += (text ? ' · ' : '') + `Suggested target #${target.index} ${target.faction}`;
+    return text;
+}
+
 function castleRow(c, note = '') {
     return `<button class="war-row" data-castle="${c.index}" style="--team:${c.color}">
         <span><i></i><b>#${c.index} ${c.faction}</b> (${c.x}, ${c.y})</span>
         <span>${strength(c)} · ${commanders(c)} commanders${c.flags.UnderAttack ? ' · Siege' : ''}${c.flags.Bloodmoon ? ' · Bloodmoon' : ''}</span>
-        ${note}</button>`;
+        <span>${tacticalStatus(c)}</span>${note}</button>`;
 }
 
 function events(map, selected) {
@@ -55,6 +63,7 @@ function inspect(state) {
         <div class="war-badges">${badges}</div>
         <div class="war-strength"><b>${strength(c)} strength</b><span>${commanders(c)} commanders</span></div>
         <progress max="100" data-strength="${c.index}" style="--team:${c.color}" aria-label="Castle strength"></progress>
+        <p>${tacticalStatus(c)}</p>
         <p>Held by ${owner(c.account)}</p>
         <p class="muted">Captured ${date(c.captured)}</p>
         <p>${c.distanceFromOrigin.toFixed(1)} blocks from Base Camp</p>
@@ -91,7 +100,10 @@ function feed(map) {
     const momentum = map.data.historical ? '' : `<h2>Territory momentum · 24h</h2>
         ${!delta ? '<p class="muted">Collecting 24 hours of history.</p>' : ''}
         ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th style="--team:${stats.factions[n].color}">${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`;
-    return `${momentum}<h3>Top Castle Lords</h3>
+    const tactics = map.castles.filter(c => c.flipped || c.relative_strength < .25 || c.suggestedTarget);
+    return `${momentum}
+        <details><summary>Tactics (${tactics.length})</summary>${tactics.map(c => castleRow(c)).join('')}</details>
+        <h3>Top Castle Lords</h3>
         ${stats.topAccounts.map((a, rank) => `<div class="war-lord">${owner(a.account)}<span data-lord="${rank}"></span></div>`).join('') || '<p>No castles held.</p>'}
         <h3>Recent events</h3>${events(map)}`;
 }
@@ -102,6 +114,8 @@ export function freshness({ meta }) {
         ? `${meta.stale ? 'Delayed · ' : ''}Updated ${minutes}m ago` : 'Awaiting castle data';
 }
 
+const rankName = (c, rank) => `${c.faction} castle #${c.index}, strength rank ${rank}, ${escape(c.account)}`;
+
 export function standings(map, tactics) {
     const { stats, league } = map.data;
     const total = num(stats.totalCommanders) + ' commanders';
@@ -110,7 +124,7 @@ export function standings(map, tactics) {
         const ranks = row.querySelector('.ranks');
         const team = stats.factions[row.dataset.standing];
         const html = tactics ? map.tactics.ranks[i].map((c, rank) =>
-            `<button data-castle="${c.index}" title="Rank ${rank + 1} · ${escape(c.account)}">#${c.index}</button>`).join('')
+            `<button data-castle="${c.index}" aria-label="${rankName(c, rank + 1)}" title="${rankName(c, rank + 1)}">#${c.index}</button>`).join('')
             : num(team.commanders) + ' commanders';
         if (ranks.dataset.key !== html) {
             rebuild(ranks, html);
@@ -120,7 +134,7 @@ export function standings(map, tactics) {
     if (tactics) {
         const leaders = $('#leaders div');
         const html = map.tactics.ranks.map(([c], i) => !c ? '' :
-            `<button style="--ink:${colors[i]}" data-castle="${c.index}">#${c.index}<span>${escape(c.account)}</span>${commanders(c)}</button>`).join('');
+            `<button aria-label="${rankName(c, 1)}" style="--ink:${colors[i]}" data-castle="${c.index}">#${c.index}<span>${escape(c.account)}</span>${commanders(c)}</button>`).join('');
         content(leaders, html, map);
     }
     const key = [league.slug, map.data.historical, ...names.map(n => stats.factions[n].castles), map.data.meta.sourceUpdatedAt, map.data.meta.fetchedAt].join('/');
@@ -134,6 +148,9 @@ export function standings(map, tactics) {
         const name = row.dataset.standing;
         const count = stats.factions[name].castles;
         row.querySelector('b').textContent = count;
+        const delta = map.data.historical ? null : map.data.momentum24h.delta?.[name];
+        row.querySelector('.war-delta').textContent = delta == null ? '' : `${delta > 0 ? '+' : ''}${delta} · 24h`;
+        $('.war-share').children[i].style.flexGrow = count;
     });
     $('#sieges').textContent = stats.underAttackCount + ' under attack';
     if (map.data.historical) $('#updated').textContent = 'Historical view';

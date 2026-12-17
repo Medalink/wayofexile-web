@@ -53,6 +53,8 @@ export function layout(state, view) {
         const width = (1.55 + weight * 1.03) * (1.13 - .009 * c.y);
         s.size = Math.min(cell.nearest * .81, width);
         s.d = s.size * s.scale;
+        const front = (c.y - view.y) * view.cos - s.size * (view.cos ? .55 : 1);
+        s.depth = Math.max(-1, front * Math.max(.014, view.perspective * .44) / Math.max(.05, 1 + front * view.perspective));
         s.r = Math.max(view.w < 540 ? 4.6 : 8.5, Math.min(31, s.d * .2));
         s.cx = s.x - s.d * .12 + s.r * .88;
         s.cy = s.y - s.d * (view.cos ? heights[c.team] : .19) - s.r * .94;

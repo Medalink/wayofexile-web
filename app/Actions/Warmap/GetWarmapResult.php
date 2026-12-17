@@ -21,6 +21,7 @@ final readonly class GetWarmapResult
      * @param  Momentum  $momentum24h
      * @param  list<Enriched>  $castles
      * @param  list<array<string,mixed>>  $events
+     * @param  list<array{index:int,at:int}>  $recentFlips
      */
     public function __construct(
         public array $league,
@@ -30,5 +31,6 @@ final readonly class GetWarmapResult
         public array $momentum24h,
         public array $castles,
         public array $events,
+        public array $recentFlips,
     ) {}
 }

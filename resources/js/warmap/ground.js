@@ -34,6 +34,14 @@ vec3 soil(float id, vec2 uv, vec2 hill) {
 void main() {
     vec2 p = vec2(world.x,-world.y);
     vec2 uv = p * .26;
+    if (quality == 2) {
+        vec3 color = owners.y < .5 ? textureLod(grass,uv,3.).rgb * vec3(1.27,1.27,1.23)
+            : owners.y < 1.5 ? textureLod(sand,uv,3.).rgb * vec3(.99,.90,.78)
+            : textureLod(forest,uv,3.).rgb * vec3(.88,1.23,.86);
+        float contact = smoothstep(0.,owners.w*.75,length(world-center.xy));
+        frag = vec4(atmosphere(color*(.35+.65*contact),world.y),.88*smoothstep(0.,.85,coverage));
+        return;
+    }
     vec2 hill = normalAt(hills,p*.093).xy;
     vec3 color = soil(owners.x,uv,hill);
     float radius = length(world-center.xy);

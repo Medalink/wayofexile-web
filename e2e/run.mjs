@@ -513,11 +513,12 @@ async function run() {
             if (ranks() || tactics.getAttribute('aria-pressed') !== 'false') throw Error('Tactics did not clear');
             tactics.click();
             if (ranks() !== initial || tactics.getAttribute('aria-pressed') !== 'true') throw Error('Tactics did not return');
-            if (document.querySelector('#intel').hidden) {
-                document.querySelector('#filters').click();
-                document.querySelector('#collapse').click();
-                document.querySelector('#filters').click();
-            }
+            const panel = document.querySelector('#intel');
+            const collapse = document.querySelector('#collapse');
+            if (!collapse.offsetWidth || panel.hidden !== (innerWidth > 960)) throw Error('Incorrect panel default');
+            if (panel.hidden) collapse.click();
+            const hotspot = JSON.parse(document.querySelector('#warmap-data').textContent).stats.hotspots[0];
+            if (document.querySelector('#inspect [data-pin]')?.dataset.pin !== String(hotspot.index)) throw Error('Missing hotspot');
             while (toggle.disabled && performance.now() < deadline) {
                 await new Promise(requestAnimationFrame);
             }
@@ -778,7 +779,7 @@ async function run() {
                 fs.mkdirSync(opts.shots, { recursive: true });
             }
             const routes = [
-                { name: 'warmap', path: '/warmap', expect: 'Strongest castles', shot: true, inspect: inspectWarmap },
+                { name: 'warmap', path: '/warmap', expect: 'Castles by strength', shot: true, inspect: inspectWarmap },
                 { name: 'home', path: '/', expect: 'Ashbreaker', shot: true, inspect: inspectHome },
                 { name: 'character', path: `/characters/${slug}`, expect: 'Stampede Aftershock Titan', shot: true, inspect: inspectCharacter },
                 { name: 'link', path: '/link', expect: 'Redeem link code', shot: true },

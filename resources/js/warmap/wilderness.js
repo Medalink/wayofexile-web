@@ -39,6 +39,12 @@ void main() {
     float delta = horizon-camera.y;
     float altitude = screen.y - delta*lens.z*stretch*camera.z/(1.+delta*lens.w*camera.w);
     float sky = lens.w == 0. ? 0. : smoothstep(-60.,10.,altitude);
+    if (quality == 2) {
+        vec3 grassland = textureLod(grass,vec2(world.x,-world.y)*.27,3.).rgb * vec3(1.23,1.07,.94);
+        vec3 haze = mix(vec3(.92,.64,.42),vec3(.38,.31,.33),smoothstep(0.,135.,altitude));
+        frag = vec4(mix(grassland,haze,sky),1.);
+        return;
+    }
     if (sky == 1.) {
         frag = vec4(sunset(altitude),1.);
         return;

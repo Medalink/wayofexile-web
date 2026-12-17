@@ -3,7 +3,7 @@ import { attributes, bind, program } from './gpu.js';
 const vertex = `
 layout(location=0) in vec4 box;
 layout(location=1) in vec4 tint;
-layout(location=2) in vec2 pose;
+layout(location=2) in vec3 pose;
 uniform vec4 lens;
 uniform vec2 grid;
 uniform sampler2D sheet;
@@ -16,7 +16,7 @@ void main(){
     vec2 p = (uv-.5)*box.zw;
     float c = cos(pose.y), s = sin(pose.y);
     p = box.xy + mat2(c,s,-s,c)*p;
-    gl_Position = vec4(p/ lens.xy * vec2(2.,-2.) + vec2(-1.,1.), 0., 1.);
+    gl_Position = vec4(p/ lens.xy * vec2(2.,-2.) + vec2(-1.,1.), pose.z, 1.);
     cell = vec2(mod(pose.x,grid.x),floor(pose.x/grid.x));
     vec2 texels = vec2(textureSize(sheet, 0)) / grid;
     lod = clamp(log2(max(texels.x / box.z, texels.y / box.w)), 0., 4.);
@@ -105,18 +105,18 @@ export function sprites(gl, manifest) {
 
     function batch(key, limit, mode = 0) {
         const file = manifest.files[key + '.webp'];
-        const data = new Float32Array(limit * 10);
+        const data = new Float32Array(limit * 11);
         const offset = bytes;
         bytes += data.byteLength;
         const vao = gl.createVertexArray();
         gl.bindVertexArray(vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-        attributes(gl, 0, [4, 4, 2], true, offset);
+        attributes(gl, 0, [4, 4, 3], true, offset);
         gl.bindVertexArray(null);
         let count = 0;
-        function add(x, y, w, h, r, g, b, alpha, phase = 0, angle = 0) {
+        function add(x, y, w, h, r, g, b, alpha, phase = 0, angle = 0, depth = 0) {
             if (alpha <= 0 || count === limit) return;
-            const i = count++ * 10;
+            const i = count++ * 11;
             data[i] = x;
             data[i + 1] = y;
             data[i + 2] = w;
@@ -127,6 +127,7 @@ export function sprites(gl, manifest) {
             data[i + 7] = alpha;
             data[i + 8] = file ? Math.floor((phase - Math.floor(phase)) * file.frames) : phase;
             data[i + 9] = angle;
+            data[i + 10] = depth;
         }
         add.draw = view => {
             if (!count) return;
@@ -138,22 +139,25 @@ export function sprites(gl, manifest) {
                 gl.uniform2f(u.grid, file?.grid[0] ?? 1, file?.grid[1] ?? 1);
                 gl.blendFunc(gl.SRC_ALPHA, file?.blend === 'additive' || mode === 1 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
                 gl.bindVertexArray(vao);
-                gl.bufferSubData(gl.ARRAY_BUFFER, offset, data, 0, count * 10);
+                gl.bufferSubData(gl.ARRAY_BUFFER, offset, data, 0, count * 11);
                 gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
             }
             count = 0;
         };
         return add;
     }
-    function draw(view, batches) {
+    function draw(view, batches, occluded = false) {
         gl.enable(gl.BLEND);
-        gl.disable(gl.DEPTH_TEST);
+        if (occluded) gl.enable(gl.DEPTH_TEST);
+        else gl.disable(gl.DEPTH_TEST);
+        gl.depthMask(false);
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         if (capacity !== bytes) {
             gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STREAM_DRAW);
             capacity = bytes;
         }
         for (const batch of batches) batch.draw(view);
+        gl.depthMask(true);
         gl.bindVertexArray(null);
     }
     return { sheets, batch, draw };

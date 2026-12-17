@@ -72,7 +72,6 @@
   gap: 8px;
   padding: 8px 18px;
   min-height: 64px;
-  border-bottom: 3px solid var(--team);
   border-right: 1px solid #000;
   background: linear-gradient(95deg, #100f0cf0, #100f0c66 58%, #100f0ce0),var(--painting) center 36% / cover;
 }
@@ -99,7 +98,10 @@
 .war-tools { gap: 6px; padding: 10px var(--pad); }
 #castle-search { inline-size: 190px; flex: 1 1 auto; }
 .war-tools button { padding-inline: 9px; }
-#collapse { margin-inline-start: auto; }
+.war-share { display: flex; height: 3px; background: var(--line); }
+.war-share i { background: var(--team); }
+.war-delta { font: 600 14px/1.3 var(--sd-font-sans, system-ui); color: #f4e6cd; }
+.war-delta:empty { display: none; }
 
 .war-workspace {
   display: flex;
@@ -139,7 +141,7 @@
 }
 #leaders button span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff4e1; }
 .war-key { display: grid; text-align: end; gap: 2px; }
-.war-key span:first-child { color: #ff9686; }
+.war-key span:nth-child(2) { color: #ff9686; }
 .war-key span:last-child { color: #d5b8f4; }
 @container (max-width: 720px) {
   .war-key, #leaders:not([open]) summary span { display: none; }
@@ -342,13 +344,15 @@
 #my-account, .war table { inline-size: 100%; }
 .war table { font-size: 14px; text-align: end; }
 
-@media (max-width: 1080px) {
+@media (max-width: 1200px) {
   .war-header { padding: 10px; gap: 6px; }
   .war-header h1 { font-size: 23px; margin: 0; }
   .war-header .war-switch { margin-left: auto; }
   .war-header #castle-search { flex: 1 0 100%; order: 5; }
   .war-update { display: contents; }
-  #updated { flex-basis: 100%; text-align: center; order: 8; }
+  #updated { flex: 1; text-align: center; order: 8; }
+  #collapse { order: 9; flex: none; }
+  .war-header::after { content: ""; order: 7; flex-basis: 100%; }
   .war-header button { flex: 1; order: 6; }
   .war-header :is(button,a) { padding: 5px 8px; }
   .war-stats [data-standing] { padding: 5px 2px; gap: 4px; flex-wrap: wrap; justify-content: center; }
@@ -358,10 +362,13 @@
   .ranks button, .ranks button:first-child { font-size: 14px; min-block-size: 30px; padding: 0 5px; }
 }
 @media (max-width: 960px) {
-  .war :is(button, input, .war-switch a):not(.war-stats button, #leaders button) { min-block-size: 44px; }
+  .war :is(button, input, .war-switch a), #leaders button, #leaders summary, .ranks button:first-child { min-block-size: 44px; }
+  .ranks button { min-inline-size: 44px; }
+  .war-stats [data-filter] { flex-wrap: wrap; }
+  .war-delta { flex-basis: 100%; }
   .war-map { scroll-margin-block-start: var(--top-h); block-size: max(400px, 100dvh - var(--map-top, 310px)); flex: none; }
   .war-workspace { flex-direction: column; flex: auto; }
-  #intel { flex: auto; border: 0; }
+  #intel { flex: auto; border: 0; scroll-margin-block-start: var(--top-h); }
   .war [role=tabpanel] { contain: none; overflow: visible; }
   .war-tools { padding: 6px; }
 }
@@ -377,4 +384,10 @@
   #timeline button { padding-inline: 8px; flex: auto; min-inline-size: 44px; }
   .war-controls { inset: auto 10px 10px auto; }
   #map-status { inset: auto auto 16px 10px; padding: 6px; }
+}
+@media (max-width: 420px) {
+  .war-stats { grid-template-columns: 1fr; }
+  .war-stats [data-standing] { justify-content: space-between; min-height: 44px; padding: 0 10px; flex-wrap: nowrap; }
+  .war-delta, .ranks { flex-basis: auto; }
+  .ranks { flex-shrink: 0; }
 }

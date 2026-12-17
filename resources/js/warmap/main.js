@@ -197,13 +197,13 @@ function start(initial) {
         state.map = map;
         state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
         if (reset || (!state.replaying && !map.byIndex.has(state.anchorIndex))) state.anchorIndex = null;
-        if (reset) state.selectedIndex = null;
+        if (reset) state.selectedIndex = map.data.stats.hotspots[0]?.index;
         state.selected = map.byIndex.get(state.selectedIndex);
         standings(map, state.tactics);
         update(rendering);
         if (reset) cam.fitBounds(null, true);
     }
-    expand(false);
+    expand(matchMedia('(max-width: 960px)').matches);
     const timeline = replay(state, initial, load, redraw);
     document.addEventListener('visibilitychange', () => {
         timeline.suspend();
@@ -299,7 +299,7 @@ function start(initial) {
 }
 
 try {
-    for (const el of document.querySelectorAll('.war-workspace, #refresh, #replay, #filters, #tactics')) el.hidden = false;
+    for (const el of document.querySelectorAll('.war-workspace, #refresh, #replay, #filters, #tactics, #collapse')) el.hidden = false;
     start(JSON.parse($('#warmap-data').textContent));
 } catch (error) {
     $('#updated').textContent = 'War Map unavailable. Reload to retry.';

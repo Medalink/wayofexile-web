@@ -1,6 +1,7 @@
 import { tactical, colors } from './tactical.js';
 import { origin } from './model.js';
 const circle = Math.PI * 2;
+const neighborDash = [3, 5], routeDash = [9, 5], solid = [];
 
 function marker(ctx, site, state, flat) {
     const { castle: c, cx: x, cy: y, r } = site;
@@ -39,8 +40,25 @@ function connections(ctx, state, screen) {
     const route = state.route;
     if (!route && !state.selected) return;
     ctx.save();
-    ctx.beginPath();
+    if (state.selected) {
+        const start = state.sites[state.selected.slot];
+        ctx.beginPath();
+        for (const other of state.selected.neighbors) {
+            const end = state.sites[other.slot];
+            ctx.moveTo(start.x, start.y);
+            ctx.lineTo(end.x, end.y);
+        }
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#38291799';
+        ctx.stroke();
+        ctx.setLineDash(neighborDash);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#eed7a6';
+        ctx.stroke();
+        ctx.setLineDash(solid);
+    }
     if (route) {
+        ctx.beginPath();
         for (const point of route.points) {
             const p = screen(point);
             ctx.lineTo(p.x, p.y);
@@ -51,18 +69,11 @@ function connections(ctx, state, screen) {
         ctx.lineWidth = 5;
         ctx.strokeStyle = state.map.data.stats.factions[state.faction].color;
         ctx.stroke();
-    } else {
-        const start = screen(state.selected);
-        for (const other of state.selected.neighbors) {
-            const end = screen(other);
-            ctx.moveTo(start.x, start.y);
-            ctx.lineTo(end.x, end.y);
-        }
+        ctx.setLineDash(routeDash);
+        ctx.lineWidth = 2.5;
+        ctx.strokeStyle = '#ffefbe';
+        ctx.stroke();
     }
-    ctx.setLineDash(route ? [9, 5] : [2, 4]);
-    ctx.lineWidth = route ? 2.5 : 1.35;
-    ctx.strokeStyle = '#ffefbe';
-    ctx.stroke();
     ctx.restore();
 }
 
@@ -96,7 +107,7 @@ export function overlay(canvas) {
         ctx.font = '600 14px system-ui';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = ctx.lineCap = 'round';
-        if (state.route || !state.tactics) connections(ctx, state, screen);
+        connections(ctx, state, screen);
         const occupied = state.labels;
         occupied.length = 0;
         for (const site of state.sites) {
