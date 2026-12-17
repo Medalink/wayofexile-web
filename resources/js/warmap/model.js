@@ -12,8 +12,13 @@ const pins = {
 export function buildMap(atlas, data) {
     const scale = 7.8 / (atlas.bounds.maxY - atlas.bounds.minY);
     const camp = atlas.nodes.find(node => node.pin === 'basecamp');
+    const projectX = x => (x - camp.x) * scale;
+    const projectY = y => (camp.y - y) * scale;
+    const { minX, minY, maxX, maxY } = atlas.starterTerrain;
+    const terrain = [projectX(minX), projectY(minY), (maxX - minX) * scale, (minY - maxY) * scale];
     const nodes = atlas.nodes.map(n => ({
-        ...n, x: (n.x - camp.x) * scale, y: 2.8 - (n.y - atlas.bounds.minY) * scale,
+        ...n, x: projectX(n.x), y: projectY(n.y),
+        landmark: n.area === 'Vaal Ruins' ? n.area : n.landmark,
         color: pins[n.pin] ?? '#859a9a',
     }));
     const landmarks = nodes.filter(n => n.landmark);
@@ -61,7 +66,7 @@ export function buildMap(atlas, data) {
     }
     const territory = new Float32Array(400);
     castles.forEach((c, i) => territory.set([c.x, c.y, c.team, c.relative_strength], i * 4));
-    return { data, atlas, castles, byIndex, edges, nodes, landmarks, territory, hit };
+    return { data, atlas, castles, byIndex, edges, nodes, landmarks, terrain, territory, hit };
 }
 
 export function matches(c, query, filters) {

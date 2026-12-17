@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InstallController;
 use App\Http\Controllers\Api\PublicCharacterController;
 use App\Http\Controllers\Api\PublicWarmapController;
+use App\Http\Controllers\Api\PublicWarmapReplayController;
 use App\Http\Controllers\Api\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,7 @@ Route::prefix('v1')->group(function (): void {
 
     Route::middleware('throttle:wayofexile-public')->group(function (): void {
         Route::get('/public/warmap', PublicWarmapController::class);
+        Route::get('/public/warmap/replay', PublicWarmapReplayController::class);
         Route::get('/public/characters', [PublicCharacterController::class, 'index']);
         Route::get('/public/characters/{slug}', [PublicCharacterController::class, 'show'])
             ->where('slug', '[a-z0-9-]+');

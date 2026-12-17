@@ -1,4 +1,5 @@
 import { buildMap, matches } from './model.js';
+import { replay } from './replay.js';
 import { planner } from './planner.js';
 import { camera } from './camera.js';
 import { rendererGL } from './renderer-gl.js';
@@ -24,19 +25,19 @@ function segments(state) {
     return result;
 }
 
-function renderer(redraw) {
+function renderer(redraw, atlas) {
     const canvas = $('#terrain');
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
-    if (!gl) return renderer2D(canvas);
+    if (!gl) return renderer2D(canvas, atlas, redraw);
     let draw;
     function fallback() {
         const replacement = canvas.cloneNode();
         canvas.replaceWith(replacement);
-        draw = renderer2D(replacement);
+        draw = renderer2D(replacement, atlas, redraw);
         redraw();
     }
     try {
-        draw = rendererGL(gl);
+        draw = rendererGL(gl, atlas, redraw);
         canvas.addEventListener('webglcontextlost', fallback, { once: true });
     } catch (error) {
         console.warn('Using Canvas2D for the Atlas', error);
@@ -54,7 +55,7 @@ function start(atlas, initial) {
     function redraw() {
         if (!frame && inView) frame = requestAnimationFrame(render);
     }
-    const draw = renderer(redraw);
+    const draw = renderer(redraw, atlas);
     const labels = overlay($('#labels'), redraw);
     const cam = camera(stage, state, redraw, point => select(point, false));
     new IntersectionObserver(([entry]) => {
@@ -124,10 +125,13 @@ function start(atlas, initial) {
         update();
         if (reset) cam.fitBounds(null, true);
     }
+    const timeline = replay(state, load);
     let pending = false;
     async function refresh(slug) {
         if (pending) return;
+        timeline.close();
         pending = true;
+        $('#replay').disabled = true;
         $('#refresh').disabled = true;
         $('.war-switch').setAttribute('aria-busy', 'true');
         $('#updated').textContent = 'Updating…';
@@ -143,6 +147,7 @@ function start(atlas, initial) {
             $('#updated').textContent = 'Update failed. Try again.';
         } finally {
             pending = false;
+            $('#replay').disabled = false;
             $('.war-switch').removeAttribute('aria-busy');
             $('#refresh').disabled = false;
         }
@@ -214,7 +219,7 @@ function start(atlas, initial) {
     };
     $('#zoom-in').onclick = () => cam.zoom(1.5);
     $('#zoom-out').onclick = () => cam.zoom(1 / 1.5);
-    setInterval(() => { if (!pending) freshness(state.map.data); }, 60000);
+    setInterval(() => { if (!pending && !state.replaying) freshness(state.map.data); }, 60000);
     load(state.map, true);
 }
 
@@ -222,7 +227,7 @@ try {
     const response = await fetch('/art/warmap/atlas-core.json');
     if (!response.ok) throw Error();
     const atlas = await response.json();
-    for (const el of document.querySelectorAll('.war-tools, .war-workspace, #refresh')) el.hidden = false;
+    for (const el of document.querySelectorAll('.war-tools, .war-workspace, #refresh, #replay')) el.hidden = false;
     start(atlas, JSON.parse($('#warmap-data').textContent));
 } catch (error) {
     $('#updated').textContent = 'Atlas unavailable. Reload to retry.';

@@ -221,13 +221,33 @@ async function run() {
     await check('War Map serves the league standings and public castle graph', async () => {
         const page = await fetch(base + '/warmap');
         assert.equal(page.status, 200);
+        const html = await page.text();
         const api = await apiReq(base, '/api/v1/public/warmap');
         assert.equal(api.status, 200);
         assert.equal(api.json.league.slug, 'sc');
         assert.equal(api.json.castles.length, api.json.meta.castleCount);
         assert.deepEqual(Object.keys(api.json.stats.factions).sort(), ['Ezomyte', 'Karui', 'Maraketh']);
-        const html = await page.text();
         for (const faction of Object.keys(api.json.stats.factions)) assert.ok(html.includes(faction));
+    });
+
+    await check('War Map replay returns chronological castle frames and events', async () => {
+        const { status, json } = await apiReq(base, '/api/v1/public/warmap/replay?league=sc');
+        assert.equal(status, 200);
+        assert.equal(json.league.slug, 'sc');
+        assert.equal(json.hours, 24);
+        assert.ok(Array.isArray(json.events));
+        assert.ok(Array.isArray(json.frames));
+        assert.equal(json.frameCount, json.frames.length);
+        assert.ok(json.frameCount <= 96);
+        let previous = 0;
+        for (const frame of json.frames) {
+            const at = Date.parse(frame.sourceUpdatedAt);
+            assert.ok(at > previous);
+            previous = at;
+            assert.equal(frame.castles.length, frame.castleCount);
+            assert.equal(Object.values(frame.counts).reduce((a, b) => a + b, 0), frame.castleCount);
+            for (const key of ['totalCommanders', 'underAttackCount', 'bloodmoonCount']) assert.ok(Number.isInteger(frame[key]));
+        }
     });
 
     await check('home shows the sample stage and one sample pin before any character syncs', async () => {
@@ -496,16 +516,37 @@ async function run() {
             }
             document.querySelector('#attack-tab').click();
             document.querySelector('[data-faction=Ezomyte]').click();
+            const orient = document.querySelector('#orient');
+            orient.click();
+            const north = new URL(location.href).searchParams.get('orient') === 'north';
+            orient.click();
+            document.querySelector('#replay').click();
+            const message = document.querySelector('#replay-message');
+            while (!message.hidden && message.textContent === 'Loading snapshots…' && performance.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            const replay = !document.querySelector('#replay-controls').hidden || message.textContent.startsWith('Recording snapshots');
+            const minText = Math.min(...[...document.querySelectorAll('.war *')].filter(el =>
+                el.offsetWidth && el.innerText?.trim()).map(el => parseFloat(getComputedStyle(el).fontSize)));
+            const overflow = document.documentElement.scrollWidth - innerWidth;
+            document.querySelector('#live').click();
+            while (canvases.some(c => c.height !== stage.clientHeight) && performance.now() < deadline) {
+                await new Promise(requestAnimationFrame);
+            }
             const bonus = document.querySelector('#targets').innerText.includes('rarity');
             document.querySelector('#inspect-tab').click();
             return {
-                labels, bonus,
+                labels, bonus, north, replay, minText, overflow,
                 rendered: canvases.filter(c => c.width >= stage.clientWidth && c.height >= stage.clientHeight && c.offsetWidth > 0).length,
             };
         })()`);
         assert.deepEqual(result.labels, ['Inspector', 'Attack Plan', 'War Feed']);
         assert.equal(result.rendered, 2);
         assert.equal(result.bonus, true);
+        assert.equal(result.north, true);
+        assert.equal(result.replay, true);
+        assert.ok(result.minText >= 14);
+        assert.ok(result.overflow <= 0);
         assert.equal(await tab.overflow(width), 0);
     };
 

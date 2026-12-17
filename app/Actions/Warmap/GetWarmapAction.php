@@ -110,10 +110,7 @@ final class GetWarmapAction
 
         $feed = [];
         foreach ($events as $event) {
-            $row = $event->attributesToArray();
-            unset($row['league_slug'], $row['snapshot_id'], $row['id']);
-            $row['occurred_at'] = $event->occurred_at->toIso8601ZuluString();
-            $feed[] = $row;
+            $feed[] = $event->publicData();
         }
 
         return $feed;

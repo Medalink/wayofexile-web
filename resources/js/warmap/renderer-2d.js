@@ -27,13 +27,32 @@ function circle(ctx, p, r, color, width = 0, fraction = 1) {
     ctx.fill();
 }
 
-function background(ctx, state, v, screen) {
+function background(ctx, state, v, screen, grain, land) {
     ctx.fillStyle = '#0c141a';
     ctx.fillRect(0, 0, v.w, v.h);
     const center = screen({ x: 0, y: 0 });
-    for (const r of [5, 10, 15, 20]) circle(ctx, center, r * v.zoom, '#ffffff22', 1);
-    line(ctx, { x: center.x, y: 0 }, { x: center.x, y: v.h });
-    line(ctx, { y: center.y, x: 0 }, { y: center.y, x: v.w });
+    ctx.save();
+    ctx.translate(center.x, center.y);
+    ctx.rotate(-v.angle);
+    const span = Math.hypot(v.w, v.h) + Math.hypot(center.x, center.y);
+    if (grain.naturalWidth) {
+        const pattern = ctx.createPattern(grain, 'repeat');
+        pattern.setTransform(new DOMMatrix().scale(v.zoom * 12 / grain.width));
+        ctx.fillStyle = pattern;
+        ctx.fillRect(-span, -span, 2 * span, 2 * span);
+    }
+    ctx.beginPath();
+    ctx.rect(-span, -span, span*2, span);
+    ctx.clip();
+    for (const r of [5, 10, 15, 20]) circle(ctx, {x:0, y:0}, r * v.zoom, '#ffffff22', 1);
+    const reach = Math.hypot(v.w, v.h) / v.zoom;
+    for (let x = Math.floor((v.x - reach) / 5) * 5; x <= v.x + reach; x += 5) {
+        line(ctx, { x: x * v.zoom, y: 0 }, { x: x * v.zoom, y: -span });
+    }
+    for (let y = Math.floor((v.y - reach) / 5) * 5; y <= v.y + reach; y += 5) {
+        line(ctx, { x: -span, y: -y * v.zoom }, { x: span, y: -y * v.zoom });
+    }
+    ctx.restore();
     for (const c of state.map.castles) {
         const p = screen(c);
         const r = 3.4 * v.zoom;
@@ -44,23 +63,42 @@ function background(ctx, state, v, screen) {
     }
     if (!state.starter) return;
     const points = state.map.nodes.map(screen);
-    ctx.strokeStyle = '#abbbae65';
+    if (land.naturalWidth) {
+        const [x, y, w, h] = state.map.terrain;
+        const p = screen({ x, y });
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(-v.angle);
+        ctx.globalAlpha = .92;
+        ctx.drawImage(land, 0, 0, w * v.zoom, -h * v.zoom);
+        ctx.restore();
+    }
+    ctx.strokeStyle = '#ffd68caa';
+    ctx.setLineDash([1.5, 2.5]);
     for (const [a,b] of state.map.atlas.edges) line(ctx, points[a], points[b]);
-    state.map.nodes.forEach((n, i) => circle(ctx, points[i], n.landmark ? 3 : 1.2, n.color));
+    ctx.setLineDash([]);
+    state.map.nodes.forEach((n, i) => {
+        if (n.landmark) circle(ctx, points[i], 7, n.color + '55');
+        circle(ctx, points[i], n.landmark ? 3 : Math.min(1.5, v.zoom * .024), n.color);
+    });
 }
 
-export function renderer2D(canvas) {
+export function renderer2D(canvas, art, redraw) {
     const ctx = canvas.getContext('2d');
     const layer = document.createElement('canvas');
     let previous, model;
+    const grain = new Image(), land = new Image();
+    grain.onload = land.onload = () => { previous = null; redraw(); };
+    grain.src = art.terrainGrain;
+    land.src = art.starterTerrain.url;
     return (state, v, time, screen) => {
-        const key = [canvas.width, canvas.height, v.x, v.y, v.zoom, state.starter].join(',');
+        const key = [canvas.width, canvas.height, v.x, v.y, v.zoom, v.angle, state.starter].join(',');
         if (model !== state.map || previous !== key) {
             layer.width = canvas.width;
             layer.height = canvas.height;
             const bg = layer.getContext('2d');
             bg.scale(v.dpr, v.dpr);
-            background(bg, state, v, screen);
+            background(bg, state, v, screen, grain, land);
             previous = key;
             model = state.map;
         }

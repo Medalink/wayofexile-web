@@ -18,4 +18,14 @@ final class WarmapEvent extends Model
     {
         return ['occurred_at' => 'immutable_datetime'];
     }
+
+    /** @return array<string,mixed> */
+    public function publicData(): array
+    {
+        $row = $this->attributesToArray();
+        unset($row['league_slug'], $row['snapshot_id'], $row['id']);
+        $row['occurred_at'] = $this->occurred_at->toIso8601ZuluString();
+
+        return $row;
+    }
 }

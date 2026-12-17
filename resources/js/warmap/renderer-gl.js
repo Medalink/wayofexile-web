@@ -5,6 +5,8 @@ const common = `#version 300 es
 precision highp float;
 precision highp int;
 uniform vec2 size;
+uniform vec2 rot;
+mat2 rotation() { return mat2(rot.x, rot.y, -rot.y, rot.x); }
 uniform vec2 center;
 uniform float zoom;
 uniform float dpr;
@@ -45,6 +47,7 @@ function program(gl, name, layout = [], instanced = false) {
     function use(v, time) {
         gl.useProgram(handle);
         gl.bindVertexArray(vao);
+        gl.uniform2f(uniform('rot'), Math.cos(v.angle), Math.sin(v.angle));
         gl.uniform2f(uniform('size'), v.w, v.h);
         gl.uniform2f(uniform('center'), v.x, v.y);
         gl.uniform1f(uniform('zoom'), v.zoom);
@@ -60,10 +63,10 @@ function program(gl, name, layout = [], instanced = false) {
     return { use, upload, uniform };
 }
 
-export function rendererGL(gl) {
+export function rendererGL(gl, art, redraw) {
     const terrain = program(gl, 'terrain');
     const copy = program(gl, 'copy');
-    const atlas = program(gl, 'atlas', [2, 4]);
+    const atlas = program(gl, 'atlas', [2, 4, 1]);
     const lines = program(gl, 'line', [4, 4, 1], true);
     const forts = program(gl, 'fort', [4, 4, 4], true);
     const cache = gl.createFramebuffer();
@@ -78,24 +81,53 @@ export function rendererGL(gl) {
     let model, background, lineCount, revision, hover;
     let width, height, links;
 
+    function texture(unit, source, wrap) {
+        const handle = gl.createTexture();
+        function bind() {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, handle);
+        }
+        bind();
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([16,24,32,0]));
+        gl.activeTexture(gl.TEXTURE0);
+        const bitmap = new Image();
+        bitmap.onload = () => {
+            bind();
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.activeTexture(gl.TEXTURE0);
+            background = null;
+            redraw();
+        };
+        bitmap.src = source;
+    }
+    texture(1, art.terrainGrain, gl.REPEAT);
+    texture(2, art.starterTerrain.url, gl.CLAMP_TO_EDGE);
+
     function prepare(map) {
         model = map;
         background = null;
         const values = [];
-        for (const pair of map.atlas.edges) {
-            for (const index of pair) {
-                const n = map.nodes[index];
-                values.push(n.x, n.y, .61, .66, .62, .38);
-            }
+        for (const [i, j] of map.atlas.edges) {
+            const a = map.nodes[i], b = map.nodes[j];
+            values.push(a.x, a.y, 1, .81, .46, .85, 0, b.x, b.y, 1, .81, .46, .85, Math.hypot(a.x-b.x, a.y-b.y));
         }
-        links = values.length / 6;
-        for (const n of map.nodes) values.push(n.x, n.y, ...rgb(n.color), n.landmark ? 1 : .72);
+        links = values.length / 7;
+        for (const n of map.nodes) values.push(n.x, n.y, ...rgb(n.color), n.landmark ? 1 : .7, 0);
         atlas.upload(values);
     }
 
     function drawBackground(state, v, time) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, cache);
         terrain.use(v, time);
+        gl.uniform1i(terrain.uniform('grain'), 1);
+        gl.uniform1i(terrain.uniform('land'), 2);
+        gl.uniform1i(terrain.uniform('starter'), state.starter);
+        gl.uniform4fv(terrain.uniform('bounds'), model.terrain);
         gl.uniform4fv(terrain.uniform('castles[0]'), model.territory);
         gl.uniform1i(terrain.uniform('count'), model.castles.length);
         gl.uniform3fv(terrain.uniform('colors[0]'), names.flatMap(n => rgb(model.atlas.factions[n].color)));
@@ -135,7 +167,7 @@ export function rendererGL(gl) {
             background = null;
         }
         if (model !== state.map) prepare(state.map);
-        const key = [v.x, v.y, v.zoom, state.starter].join(',');
+        const key = [v.x, v.y, v.zoom, v.angle, state.starter].join(',');
         if (background !== key) {
             drawBackground(state, v, time);
             background = key;

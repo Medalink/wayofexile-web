@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Maintenance\PruneStaleDataAction;
+use App\Actions\Warmap\ImportWarmapCapturesAction;
 use App\Actions\Warmap\SyncWarmapAction;
 use App\Enums\WarmapLeague;
 use Illuminate\Support\Facades\Artisan;
@@ -40,3 +41,13 @@ Artisan::command('wayofexile:sync-castles {league?}', function (SyncWarmapAction
 })->purpose('Sync Conquerors of Wraeclast castles for one league or all four.');
 
 Schedule::command('wayofexile:sync-castles')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('wayofexile:import-castles {path}', function (ImportWarmapCapturesAction $action): void {
+    $path = $this->argument('path');
+    if (! is_string($path)) {
+        throw new InvalidArgumentException('Expected a castle capture directory.');
+    }
+
+    $result = $action->handle($path);
+    $this->info("Imported: {$result->imported}, skipped: {$result->skipped}, events: {$result->events}.");
+})->purpose('Import castle snapshots from league capture directories.');

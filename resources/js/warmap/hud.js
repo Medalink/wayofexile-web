@@ -118,7 +118,8 @@ export function standings(map) {
     $('#commanders').textContent = num(stats.totalCommanders) + ' commanders';
     $('#sieges').textContent = stats.underAttackCount + ' under attack';
     $('#feed').innerHTML = feed(map);
-    freshness(map.data);
+    if (map.data.historical) $('#updated').textContent = 'Historical view';
+    else freshness(map.data);
 }
 
 export function panels(state) {

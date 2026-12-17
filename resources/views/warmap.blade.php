@@ -18,6 +18,7 @@
         </nav>
         <div class="war-update">
             <span id="updated" role="status">{{ $warmap->meta['sourceUpdatedAt'] ?? 'Awaiting castle data' }}</span>
+            <button id="replay" aria-pressed="false" aria-controls="timeline" hidden>Replay</button>
             <button id="refresh" hidden>Refresh</button>
         </div>
     </header>
@@ -48,22 +49,38 @@
         <button data-filter="front" aria-pressed="false">Frontline</button>
         <button data-filter="weak" aria-pressed="false">Weak &lt; 25%</button>
         <button id="starter" aria-pressed="true">Starter Atlas</button>
+        <button id="orient" aria-label="North-Up orientation" aria-pressed="false">In-Game (-45°)</button>
         <button id="collapse" aria-controls="intel" aria-expanded="true">Hide panel</button>
     </div>
     <div class="war-workspace" hidden>
         <div class="war-map">
-            <div class="war-stage" tabindex="0" role="region" aria-label="Atlas map. Arrow keys pan, plus and minus zoom, zero fits the map, Escape clears selection.">
-                <canvas id="terrain" aria-hidden="true"></canvas>
-                <canvas id="labels" aria-hidden="true"></canvas>
+            <div class="war-viewport">
+                <div class="war-stage" tabindex="0" role="region" aria-label="Atlas map. Arrow keys pan, plus and minus zoom, zero fits the map, Escape clears selection.">
+                    <canvas id="terrain" aria-hidden="true"></canvas>
+                    <canvas id="labels" aria-hidden="true"></canvas>
+                </div>
+                <div class="war-compass" aria-hidden="true">N</div>
+                <output id="map-status"></output>
+                <div class="war-controls">
+                    <button id="zoom-in" aria-label="Zoom in">+</button>
+                    <button id="zoom-out" aria-label="Zoom out">−</button>
+                    <button id="fit">Fit</button>
+                    <button id="camp">Base Camp</button>
+                </div>
             </div>
-            <div class="war-compass" aria-hidden="true">N</div>
-            <output id="map-status"></output>
-            <div class="war-controls">
-                <button id="zoom-in" aria-label="Zoom in">+</button>
-                <button id="zoom-out" aria-label="Zoom out">−</button>
-                <button id="fit">Fit</button>
-                <button id="camp">Base Camp</button>
-            </div>
+            <section id="timeline" aria-label="Replay Timeline" hidden>
+                <p id="replay-message" role="status"></p>
+                <div id="replay-controls" hidden>
+                    <button id="play">Play</button>
+                    <button id="speed" aria-label="Playback speed">1x</button>
+                    <input id="scrub" type="range" min="0" step="1" aria-label="Replay frame">
+                    <output id="frame" for="scrub"></output>
+                    <time id="frame-time"></time>
+                    <span id="frame-score"></span>
+                    <strong id="flips"></strong>
+                </div>
+                <button id="live">Back to Live</button>
+            </section>
         </div>
         <aside id="intel" aria-label="Castle intelligence">
             <div class="war-tabs" role="tablist" aria-label="War map details">

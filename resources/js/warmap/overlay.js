@@ -30,7 +30,7 @@ export function overlay(canvas, redraw) {
     return (state, view, screen) => {
         const { w, h, zoom, dpr } = view;
         const key = [
-            canvas.width, canvas.height, view.x, view.y, zoom, state.starter, state.segments,
+            canvas.width, canvas.height, view.x, view.y, view.angle, zoom, state.starter, state.segments,
             state.selected, state.hover, state.plan.anchor, state.map.data, overlayRevision,
         ];
         if (lastKey && key.every((value, i) => value === lastKey[i])) return;
@@ -42,11 +42,13 @@ export function overlay(canvas, redraw) {
         ctx.textBaseline = 'middle';
         const r = radius(zoom);
         const occupied = reserved.slice();
-        function label(p, text, color, offset, force = false) {
+        function label(p, text, color, offset, force = false, side = false) {
             const width = Math.min(w - 12, ctx.measureText(text).width + 16);
             if (p.x < 0 || p.x > w || p.y < 0 || p.y > h) return;
-            const x = Math.min(w - width - 5, Math.max(5, p.x - width / 2));
-            for (const dy of [offset, -offset, offset * 0.8]) {
+            const positions = [[-width / 2, offset], [-width / 2, -offset]];
+            if (side) positions.push([12, 0], [-width - 12, 0]);
+            for (const [dx, dy] of positions) {
+                const x = Math.min(w - width - 5, Math.max(5, p.x + dx));
                 const y = p.y + dy - 12;
                 if (y < 3 || y > h - 27) continue;
                 if (occupied.some(b => x < b.right && x + width > b.x && y < b.bottom && y + 24 > b.y)) continue;
@@ -66,6 +68,14 @@ export function overlay(canvas, redraw) {
         }
         for (const c of state.map.castles) {
             const p = screen(c);
+            if (state.flips?.has(c.index)) {
+                ctx.strokeStyle = '#fff6a1';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, r + 9, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.lineWidth = 1;
+            }
             if (!state.visible.has(c)) continue;
             for (const [name, image] of icons) {
                 if (!c.flags[name] || !image.naturalWidth) continue;
@@ -80,7 +90,7 @@ export function overlay(canvas, redraw) {
             route.points.slice(1, -1).forEach((p, i) => step(p, 'Hop ' + (i + 1)));
         }
         const selected = state.selected;
-        if (selected && (zoom >= 13 || selected.landmark || route)) {
+        if (selected && (zoom >= 20 || selected.landmark || route)) {
             const text = selected.landmark ?? `#${selected.index} · ${selected.account} (${selected.x}, ${selected.y})`;
             label(screen(selected), text, '#dcffff', r + 23, true);
         }
@@ -88,14 +98,28 @@ export function overlay(canvas, redraw) {
             label(screen(state.plan.anchor), 'Start #' + state.plan.anchor.index, '#a6f6ff', -r - 24, true);
         }
         if (state.starter) {
-            for (const n of state.map.landmarks) {
-                const min = { basecamp: 0, kingsmarch: 22, waypoint: 22, gate: 84, story_castle: 70 };
-                if (zoom >= (min[n.pin] ?? 45)) label(screen(n), n.landmark, n.color, 19);
+            const priority = ['Base Camp', 'White Gate', 'Vaal Ruins', 'Kingsmarch', 'Rathmire Castle'];
+            const first = name => priority.includes(name) ? priority.indexOf(name) : priority.length;
+            for (const n of state.map.landmarks.toSorted((a, b) => first(a.landmark) - first(b.landmark))) {
+                const min = { basecamp: 0, kingsmarch: 22, waypoint: 32, gate: 34, story_castle: 38 };
+                if (zoom >= (min[n.pin] ?? 36)) label(screen(n), n.landmark, n.color, 19, false, first(n.landmark) < priority.length);
             }
         }
         for (const c of state.map.castles) {
             if (c === selected || !state.visible.has(c) || zoom < 13 || (zoom < 42 && c.commanders < 500)) continue;
             label(screen(c), `#${c.index} · ${c.commanders.toLocaleString()}`, state.map.atlas.factions[c.faction].colorSoft, r + 20);
+        }
+        if (zoom >= 10) {
+            for (const castle of state.map.castles) {
+                const p = screen(castle);
+                occupied.push({ x: p.x - r, y: p.y - r, right: p.x + r, bottom: p.y + r });
+            }
+            for (const d of [5, 10, 15, 20]) {
+                for (const [x, y] of [[-d, 0], [d, 0], [0, d]]) {
+                    if (state.starter && d === 5 && y === 0) continue;
+                    label(screen({ x, y }), '(' + x + ', ' + y + ')', '#adbdc7', 14);
+                }
+            }
         }
         const c = state.hover;
         if (!c) return;

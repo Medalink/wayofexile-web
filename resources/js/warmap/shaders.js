@@ -14,15 +14,18 @@ void main() {
 
 export const terrainFragment = `
 in vec2 uv;
+uniform sampler2D grain;
+uniform sampler2D land;
+uniform vec4 bounds;
+uniform bool starter;
 uniform vec4 castles[100];
 uniform int count;
 uniform vec3 colors[3];
 void main() {
-    vec2 p = center + uv * size * 0.5 / zoom;
+    vec2 p = center + transpose(rotation()) * (uv * size * .5 / zoom);
     float r = length(p);
-    float grain = fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584))));
-    vec3 ink = vec3(.036,.061,.083) + .018 * grain;
-    ink += vec3(.095,.073,.035) * exp(-.07 * dot(p + vec2(0.,1.),p + vec2(0.,1.)));
+    vec3 ink = texture(grain, p / 12.).rgb + vec3(.008, .017, .025);
+    ink *= 1. - .24 * dot(uv,uv);
     float d1 = 1000., d2 = 1000.;
     int owner = 0, other = 0;
     float power = 0.;
@@ -43,34 +46,49 @@ void main() {
     }
     float dist = sqrt(d1);
     float wash = 1. - smoothstep(.7, 3.55, dist);
-    ink += colors[owner] * wash * (.145 + .055 * power + .085 * exp(-dist));
+    ink += colors[owner] * wash * (.18 + .07 * power + .11 * exp(-dist));
     if (owner != other) {
         float seam = (sqrt(d2) - dist) * zoom;
         ink += vec3(1.,.69,.43) * wash * (.41 * exp(-seam * .8) + .13 * exp(-seam * .13));
     }
     float ring = abs(mod(r + 2.5, 5.) - 2.5);
-    float grid = min(abs(p.x),abs(p.y));
+    vec2 sector = abs(mod(p + 2.5, 5.) - 2.5);
+    float grid = min(sector.x,sector.y);
     if (r > 2. && r < 22.) grid = min(grid, ring);
-    ink += vec3(.095,.103,.1) * (1. - smoothstep(.12,1.,grid * zoom));
+    if (p.y >= -.02) ink += vec3(.11,.12,.13) * (1. - smoothstep(.05,1.,grid * zoom));
+    if (starter) {
+        vec2 st = (p - bounds.xy) / bounds.zw;
+        vec4 ground = texture(land, st);
+        ink = mix(ink, ground.rgb * (1. - .5 * dot(st-.5,st-.5)), ground.a * .92);
+    }
     outColor = vec4(ink, 1.);
 }`;
 
 export const atlasVertex = `
 layout(location=0) in vec2 pos;
 layout(location=1) in vec4 tint;
+layout(location=2) in float lengthAlong;
+out float along;
 out vec4 paint;
 void main() {
-    gl_Position = vec4((pos - center) * zoom * 2. / size, 0., 1.);
-    gl_PointSize = dpr * clamp(zoom * .08, 1.6, 5.) * (tint.a > .9 ? 2. : 1.);
+    gl_Position = vec4(rotation() * (pos - center) * zoom * 2. / size, 0., 1.);
+    along = lengthAlong * zoom;
+    gl_PointSize = dpr * (tint.a > .9 ? clamp(zoom * .26, 7., 22.) : clamp(zoom * .044, 1., 4.));
     paint = tint;
 }`;
 
 export const atlasFragment = `
 in vec4 paint;
+in float along;
 uniform bool dots;
 void main() {
-    if (dots && length(gl_PointCoord - .5) > .5) discard;
-    outColor = paint;
+    float alpha = paint.a;
+    if (!dots) alpha *= (1. - smoothstep(1.,1.7,abs(mod(along,4.) - 2.))) * smoothstep(10.,45.,zoom);
+    if (dots) {
+        float d = length(gl_PointCoord - .5);
+        alpha *= paint.a > .9 ? 1. - smoothstep(.1,.18,d) + .6 * exp(-d*6.) : 1. - smoothstep(.28,.5,d);
+    }
+    outColor = vec4(paint.rgb, alpha);
 }`;
 
 export const lineVertex = `
@@ -81,12 +99,12 @@ out vec4 paint;
 out vec2 local;
 flat out float style;
 void main() {
-    vec2 delta = (ends.zw - ends.xy) * zoom;
+    vec2 delta = rotation() * (ends.zw - ends.xy) * zoom;
     float side = gl_VertexID % 2 == 0 ? -1. : 1.;
     float along = gl_VertexID < 2 ? 0. : 1.;
     float width = kind == 4. ? 10. : 3.;
     vec2 normal = vec2(-delta.y,delta.x) / max(.001, length(delta));
-    vec2 pos = (ends.xy - center) * zoom + delta * along + normal * side * width;
+    vec2 pos = rotation() * (ends.xy - center) * zoom + delta * along + normal * side * width;
     gl_Position = vec4(pos * 2. / size, 0., 1.);
     local = vec2(along * length(delta), side * width);
     style = kind;
@@ -122,7 +140,7 @@ flat out int team;
 flat out float strength;
 void main() {
     local = vec2(gl_VertexID % 2 == 0 ? -1. : 1., gl_VertexID < 2 ? -1. : 1.) * 2.5;
-    gl_Position = vec4(((castle.xy - center) * zoom + local * radius) * 2. / size, 0., 1.);
+    gl_Position = vec4((rotation() * (castle.xy - center) * zoom + local * radius) * 2. / size, 0., 1.);
     paint = tint;
     stats = info;
     team = int(castle.z);

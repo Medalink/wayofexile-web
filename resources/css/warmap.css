@@ -85,8 +85,9 @@
 .war :is([data-standing=Maraketh], [data-filter=Maraketh]) i { clip-path: polygon(50% 0,100% 100%,50% 74%,0 100%); transform: none; }
 .war :is([data-standing=Karui], [data-filter=Karui]) i { clip-path: polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%); }
 
-.war-tools { gap: 7px; padding-block: 12px; }
-#castle-search { inline-size: clamp(190px, 18vw, 300px); flex: 1 1 auto; }
+.war-tools { gap: 6px; padding-block: 12px; }
+#castle-search { inline-size: 190px; flex: 1 1 auto; }
+.war-tools button { padding-inline: 9px; }
 #collapse { margin-inline-start: auto; }
 
 .war-workspace {
@@ -97,12 +98,44 @@
 }
 
 .war-map {
+  display: flex;
+  flex-direction: column;
   position: relative;
   flex: 1;
   min-inline-size: 0;
   background: var(--sd-tone-1);
   isolation: isolate;
 }
+
+.war-viewport { position: relative; flex: 1; }
+#timeline, #replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+#timeline {
+  padding: 10px 16px;
+  background: var(--sd-tone-1);
+  border-top: 1px solid var(--hair2);
+}
+#replay-controls { flex: 1 1 450px; min-width: 0; }
+#replay-controls #scrub {
+  appearance: auto;
+  border: 0;
+  background: transparent;
+  inline-size: 100px;
+  accent-color: var(--sd-accent);
+  cursor: pointer;
+  padding: 0;
+  flex: 1 1 120px;
+}
+#replay-message { flex: 1; }
+#play { min-width: 70px; }
+#frame-time, #flips { color: #ffe2a4; }
+#frame-score { display: flex; gap: 12px; }
+#live { margin-left: auto; }
 
 .war-stage, .war-stage canvas {
   position: absolute;
@@ -246,9 +279,13 @@
   .war-stats b { font-size: 16px; }
   .war-total { font-size: 14px; justify-content: space-between; inline-size: 100%; }
   .war-tools { gap: 5px; padding-block: 10px; }
-  .war-tools button { padding-inline: 7px; }
-  .war-tools #starter { order: -1; }
-  .war-tools #castle-search { order: -2; flex: 1 1 190px; }
+  .war-tools button { padding-inline: 7px; flex: 1 0 auto; }
+  .war-map:has(#timeline:not([hidden])) { block-size: 540px; }
+  #timeline { padding: 8px 12px; gap: 4px; }
+  #replay-controls { gap: 4px 8px; }
+  #frame-score { flex-basis: 100%; }
+  .war-tools #starter, .war-tools #orient { order: 1; flex: 1 1 45%; }
+  .war-tools #castle-search { flex: 1 1 100%; }
   #castle-search { inline-size: auto; }
   .war-map { block-size: clamp(330px, 41dvh, 420px); }
   .war-controls { inset: auto 10px 10px auto; }

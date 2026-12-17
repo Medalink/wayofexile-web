@@ -145,8 +145,33 @@ const castleBalance = balance.integers(0).map((castles, i) => {
 });
 assert.equal(castleBalance.length, 101);
 
+const dx = (bounds.maxX - bounds.minX) * .12;
+const dy = (bounds.maxY - bounds.minY) * .12;
+const starterTerrain = {
+    url: '/art/warmap/starter-terrain.webp',
+    minX: bounds.minX - dx, maxX: bounds.maxX + dx,
+    minY: bounds.minY - dy, maxY: bounds.maxY + dy,
+};
+const terrainGrain = '/art/warmap/terrain-grain.webp';
+const ground = {};
+for (const name of ['grass', 'forest', 'sand', 'swamp', 'incursion', 'breach', 'delirium', 'ritual', 'abyss', 'mountain', 'hills']) {
+    const texture = name === 'mountain' ? 'precursorcity/egm_rockmountain02_colour'
+        : name === 'hills' ? 'ground/g_egm_hillsvalleys01_normal' : 'ground/g_egm_' + name + '01_colour';
+    const file = 'art/models/terrain/worldmap/maps/textures/' + texture + '.dds';
+    const dds = await files.tryGetFileContents(file) ?? (await files.getFileContents(file + '.header')).subarray(28);
+    assert.equal(Buffer.from(dds.subarray(0, 4)).toString(), 'DDS ');
+    ground[name] = Buffer.from(dds).toString('base64');
+}
+const baked = JSON.parse(execFileSync(process.env.PYTHON ?? 'python', [path.join(import.meta.dirname, 'warmap-terrain.py')], {
+    input: JSON.stringify({ ground, nodes, starterTerrain }), windowsHide: true,
+}));
 const assets = new Map();
-assets.set('atlas-core.json', Buffer.from(JSON.stringify({ patch, bounds, biomes, nodes, edges, factions, castleBalance })));
+for (const [name, limit] of [['starter-terrain', 180000], ['terrain-grain', 35000]]) {
+    const bytes = Buffer.from(baked[name], 'base64');
+    assert.ok(bytes.length <= limit, name);
+    assets.set(name + '.webp', bytes);
+}
+assets.set('atlas-core.json', Buffer.from(JSON.stringify({ patch, bounds, starterTerrain, terrainGrain, biomes, nodes, edges, factions, castleBalance })));
 for (const [name, texture] of Object.entries(icons)) {
     const input = await files.getFileContents('art/textures/interface/2d/2dart/uiimages/ingame/conquerors/' + texture + '.dds');
     const image = execFileSync(process.env.PYTHON ?? 'python', ['-c', [
@@ -160,7 +185,7 @@ for (const [name, texture] of Object.entries(icons)) {
     assets.set(name + '.webp', image);
 }
 const bytes = [...assets.values()].reduce((total, asset) => total + asset.length, 0);
-assert.ok(bytes < 400000);
+assert.ok(bytes < 615000);
 fs.mkdirSync(output, { recursive: true });
 for (const [name, content] of assets) fs.writeFileSync(path.join(output, name), content);
 console.log(patch, nodes.length, 'nodes,', edges.length, 'edges,', assets.size, 'files,', bytes, 'bytes');
