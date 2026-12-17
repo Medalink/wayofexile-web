@@ -7,8 +7,8 @@ use Carbon\CarbonImmutable;
 use UnexpectedValueException;
 
 /**
- * @phpstan-type Castle array{index:int,block_x:int,block_y:int,captured:string,faction:string,account:string,relative_strength:float,commanders:int,adjacent_castle_indices:list<int>,flags:array{UnderAttack:bool,Bloodmoon:bool}}
- * @phpstan-type Enriched array{index:int,block_x:int,block_y:int,captured:string,faction:string,account:string,relative_strength:float,commanders:int,adjacent_castle_indices:list<int>,flags:array{UnderAttack:bool,Bloodmoon:bool},frontline:bool,uncapturedNeighbors:list<int>,enemyNeighborCount:int,allyNeighborCount:int,distanceFromOrigin:float}
+ * @phpstan-type Castle array{index:int,block_x:int,block_y:int,captured:string,faction:string,account:string,relative_strength:float,commanders:int,adjacent_castle_indices:list<int>,flags:array{UnderAttack:bool,Bloodmoon:bool,Templars:bool}}
+ * @phpstan-type Enriched array{index:int,block_x:int,block_y:int,captured:string,faction:string,account:string,relative_strength:float,commanders:int,adjacent_castle_indices:list<int>,flags:array{UnderAttack:bool,Bloodmoon:bool,Templars:bool},frontline:bool,uncapturedNeighbors:list<int>,enemyNeighborCount:int,allyNeighborCount:int,distanceFromOrigin:float}
  * @phpstan-type FactionStats array{castles:int,commanders:int,underAttack:int,frontline:int,color:string,stronghold:string}
  * @phpstan-type Account array{account:string,castles:int,commanders:int}
  * @phpstan-type Stats array{factions:array<string,FactionStats>,totalCommanders:int,underAttackCount:int,bloodmoonCount:int,contestedEdges:int,frontlineCount:int,topAccounts:list<Account>,hotspots:list<Enriched>}
@@ -75,6 +75,7 @@ final class CastleGraph
                 'commanders' => self::integer($row['commanders'] ?? null, 0, 2147483647),
                 'adjacent_castle_indices' => array_values($adjacent),
                 'flags' => [
+                    'Templars' => $flags['Templars'] ?? false,
                     'UnderAttack' => $flags['UnderAttack'] ?? false,
                     'Bloodmoon' => $flags['Bloodmoon'] ?? $flags['BloodMoon'] ?? false,
                 ],

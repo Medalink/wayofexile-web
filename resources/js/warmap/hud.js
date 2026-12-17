@@ -1,0 +1,140 @@
+import { names } from './model.js';
+
+const $ = selector => document.querySelector(selector);
+const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+const num = value => value.toLocaleString();
+const percent = c => `${Math.round(c.relative_strength * 100)}%`;
+const date = time => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const change = value => value > 0 ? '+' + value : String(value);
+const owner = name => `<button class="war-owner" data-owner="${escape(name)}">${escape(name)}</button>`;
+
+function castleRow(c, note = '') {
+    return `<button class="war-row" data-castle="${c.index}" style="--team:${c.color}">
+        <span><i></i><b>#${c.index} ${c.faction}</b> (${c.x}, ${c.y})</span>
+        <span>${percent(c)} · ${num(c.commanders)} commanders${c.flags.UnderAttack ? ' · Siege' : ''}${c.flags.Bloodmoon ? ' · Bloodmoon' : ''}</span>
+        ${note}</button>`;
+}
+
+function events(map, selected) {
+    const rows = map.data.events.filter(e => !selected || e.castle_index === selected.index);
+    return rows.map(e => `<button class="war-row" data-castle="${e.castle_index}" ${map.byIndex.has(e.castle_index) ? '' : 'disabled'}>
+        <span><b>#${e.castle_index} ${escape(e.event_type.replaceAll('_', ' '))}</b> · ${escape(e.to_faction)}</span>
+        <span>${escape(e.to_account)} · ${date(e.occurred_at)}</span></button>`).join('')
+        || '<p class="muted">No recent events recorded.</p>';
+}
+
+function brief(route) {
+    if (!route) return '<p>No known route from this start.</p>';
+    const launch = route.launchCastle ? '#' + route.launchCastle.index : 'Base Camp';
+    const chain = route.path.map(i => `<button data-castle="${i}">#${i}</button>`).join(' → ');
+    return `<section class="war-brief">
+        <h3>Attack Brief · ${route.hops} ${route.hops === 1 ? 'hop' : 'hops'}</h3>
+        <p>From ${launch} · ${route.compass} · ${route.distanceBlocks.toFixed(1)} blocks</p>
+        <p>${route.offset}</p>
+        <div>${route.launchCastle ? '' : 'Base Camp → '}${chain}</div>
+        <p>Target at ${percent(route.target)} · ${num(route.target.commanders)} commanders</p>
+        <p class="muted">From Base Camp (0, 0) · ${route.baseCompass} · ${route.baseDistanceBlocks.toFixed(1)} blocks</p>
+    </section>`;
+}
+
+function inspect(state) {
+    const { selected: c, map, plan, faction, route } = state;
+    if (c?.landmark) return `<h2>${escape(c.landmark)}</h2><p>Starter Atlas · ${escape(c.area || c.pin.replaceAll('_', ' '))}</p>`;
+    if (!c) {
+        if (!map.castles.length) return '<h2>Castle data unavailable</h2><p>Refresh after the next league update.</p>';
+        return `<h2>${state.visible.size} castles</h2>${[...state.visible].map(c => castleRow(c)).join('')}`;
+    }
+    const team = map.atlas.factions[c.faction];
+    const flags = [['UnderAttack', 'shield', 'Under attack'], ['Bloodmoon', 'bloodmoon', 'Bloodmoon'], ['Templars', 'templars', 'Templars']];
+    const badges = flags.filter(([flag]) => c.flags[flag]).map(([, icon, name]) =>
+        `<span><img src="/art/warmap/icon-${icon}.webp" alt="">${name}</span>`).join('');
+    return `<div class="war-banner" style="--banner:url(${team.crest});--team:${team.color}">
+        <h2>${c.faction} #${c.index}</h2>
+        <p>${team.stronghold} · (${c.x}, ${c.y})</p></div>
+        <div class="war-badges">${badges}</div>
+        <div class="war-strength"><b>${percent(c)} strength</b><span>${num(c.commanders)} commanders</span></div>
+        <progress max="1" value="${c.relative_strength}" style="--team:${c.color}" aria-label="Castle strength"></progress>
+        <p>Held by ${owner(c.account)}</p>
+        <p class="muted">Captured ${date(c.captured)}</p>
+        <p>${c.distanceFromOrigin.toFixed(1)} blocks from Base Camp</p>
+        <button data-pin="${c.index}" aria-pressed="${plan.anchor === c}">${plan.anchor === c ? 'Clear my start' : 'Pin as my start'}</button>
+        ${faction && faction !== c.faction && plan.anchor !== c ? brief(route) : ''}
+        <h3>Adjacent castles</h3>
+        ${[...c.neighbors].map(n => castleRow(n, n.faction === c.faction ? 'Allied' : 'Enemy')).join('')}
+        ${c.uncapturedNeighbors.map(i => `<p>#${i} · Uncaptured</p>`).join('')}
+        <h3>Recent events</h3>${events(map, c)}`;
+}
+
+function targets(state) {
+    const { plan, faction, route } = state;
+    const { anchor, bonus } = plan;
+    const start = anchor ? `<p>Start <button data-castle="${anchor.index}">#${anchor.index} (${anchor.x}, ${anchor.y})</button> <button data-pin="${anchor.index}">Clear</button></p>`
+        : '<p class="muted">Pin a castle in Inspector to set your start.</p>';
+    const mine = state.account.trim() ? `<h3>Your castles (${plan.mine.size})</h3>${[...plan.mine].map(c =>
+        `<button data-pin="${c.index}" aria-pressed="${c === anchor}">Pin #${c.index}</button>`).join(' ')}` : '';
+    if (!faction) return `${mine}${start}<p>Choose your faction to see attackable castles.</p>`;
+    return `${mine}${start}
+        <p><b>${bonus.count} castles · +${bonus.rarity}% rarity</b>${bonus.count < 100 ? ` · +${bonus.gain}% next` : ''}</p>
+        ${route ? brief(route) : ''}
+        <h3>${bonus.count ? 'Attackable frontline targets' : 'Nearest targets to Base Camp'}</h3>
+        <details><summary>How targets are ranked</summary>
+        <p>100 minus strength percentage, minus 10 × log₁₀(commanders + 1), plus 15 for a siege and 10 for Bloodmoon. Higher ranks first.</p>
+        <p>Routes follow known connections. GGG does not provide your position or individual loot rolls.</p></details>
+        ${plan.targets.map(c => castleRow(c)).join('') || '<p>No attackable castles found.</p>'}`;
+}
+
+function feed(map) {
+    const { momentum24h: { history, delta }, stats } = map.data;
+    const rows = history.map(sample => `<tr><td>${new Date(sample.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+        ${names.map(name => `<td>${sample.counts[name]}</td>`).join('')}</tr>`);
+    return `<h2>Territory momentum · 24h</h2>
+        ${!delta ? '<p class="muted">Collecting 24 hours of history.</p>' : ''}
+        ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th>${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
+        <h3>Top Castle Lords</h3>
+        ${stats.topAccounts.map(a => `<div class="war-lord">${owner(a.account)}<span>${a.castles} held · ${num(a.commanders)} commanders</span></div>`).join('') || '<p>No castles held.</p>'}
+        <h3>Recent events</h3>${events(map)}`;
+}
+
+export function freshness({ meta }) {
+    const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(meta.sourceUpdatedAt)) / 60000));
+    $('#updated').textContent = meta.sourceUpdatedAt
+        ? `${meta.stale ? 'Delayed · ' : ''}Updated ${minutes}m ago` : 'Awaiting castle data';
+}
+
+export function standings(map) {
+    const { stats, momentum24h, league } = map.data;
+    for (const link of document.querySelectorAll('[data-league]')) {
+        if (link.dataset.league === league.slug) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+    }
+    document.querySelectorAll('[data-standing]').forEach((row, i) => {
+        const name = row.dataset.standing;
+        const count = stats.factions[name].castles;
+        row.querySelector('b').textContent = count;
+        row.querySelector('span').textContent = momentum24h.delta ? change(momentum24h.delta[name]) : '';
+        $('.war-share').children[i].style.flexGrow = count;
+    });
+    $('#commanders').textContent = num(stats.totalCommanders) + ' commanders';
+    $('#sieges').textContent = stats.underAttackCount + ' under attack';
+    $('#feed').innerHTML = feed(map);
+    freshness(map.data);
+}
+
+export function panels(state) {
+    $('#inspect').innerHTML = inspect(state);
+    $('#targets').innerHTML = targets(state);
+    for (const button of document.querySelectorAll('[data-faction]')) {
+        button.setAttribute('aria-pressed', button.dataset.faction === state.faction);
+    }
+    $('#map-status').textContent = `${state.visible.size} / ${state.map.data.meta.totalSlots} castles`;
+}
+
+export function showTab(id) {
+    for (const tab of document.querySelectorAll('.war-tabs button')) {
+        const active = tab.id === id + '-tab';
+        tab.setAttribute('aria-selected', active);
+        tab.tabIndex = active ? 0 : -1;
+        document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
+    }
+}

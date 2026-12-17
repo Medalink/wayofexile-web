@@ -218,6 +218,18 @@ async function run() {
         assert.equal(health.json.app, 'wayofexile-web');
     });
 
+    await check('War Map serves the league standings and public castle graph', async () => {
+        const page = await fetch(base + '/warmap');
+        assert.equal(page.status, 200);
+        const api = await apiReq(base, '/api/v1/public/warmap');
+        assert.equal(api.status, 200);
+        assert.equal(api.json.league.slug, 'sc');
+        assert.equal(api.json.castles.length, api.json.meta.castleCount);
+        assert.deepEqual(Object.keys(api.json.stats.factions).sort(), ['Ezomyte', 'Karui', 'Maraketh']);
+        const html = await page.text();
+        for (const faction of Object.keys(api.json.stats.factions)) assert.ok(html.includes(faction));
+    });
+
     await check('home shows the sample stage and one sample pin before any character syncs', async () => {
         const html = await (await fetch(base + '/')).text();
         assert.ok(html.includes('>Sample<') && html.includes('Sample data'), 'empty site did not mark the stage as a sample');
@@ -466,6 +478,37 @@ async function run() {
         }) : null;
     })).then(() => true)`);
 
+    const inspectWarmap = async (tab, width) => {
+        const result = await tab.evaluate(`(async () => {
+            const stage = document.querySelector('.war-stage');
+            const deadline = performance.now() + 8000;
+            while ((!stage.clientWidth || !document.querySelector('#map-status').textContent) && performance.now() < deadline) {
+                await new Promise(resolve => setTimeout(resolve, 50));
+            }
+            await new Promise(requestAnimationFrame);
+            const canvases = [...stage.querySelectorAll('canvas')];
+            const tabs = [...document.querySelectorAll('.war-tabs [role=tab]')];
+            const labels = [];
+            for (const tab of tabs) {
+                tab.click();
+                const panel = document.getElementById(tab.getAttribute('aria-controls'));
+                if (panel.offsetWidth && panel.innerText.trim() && tab.getAttribute('aria-selected') === 'true') labels.push(tab.innerText);
+            }
+            document.querySelector('#attack-tab').click();
+            document.querySelector('[data-faction=Ezomyte]').click();
+            const bonus = document.querySelector('#targets').innerText.includes('rarity');
+            document.querySelector('#inspect-tab').click();
+            return {
+                labels, bonus,
+                rendered: canvases.filter(c => c.width >= stage.clientWidth && c.height >= stage.clientHeight && c.offsetWidth > 0).length,
+            };
+        })()`);
+        assert.deepEqual(result.labels, ['Inspector', 'Attack Plan', 'War Feed']);
+        assert.equal(result.rendered, 2);
+        assert.equal(result.bonus, true);
+        assert.equal(await tab.overflow(width), 0);
+    };
+
     const inspectHome = async (tab, width) => {
         const home = await tab.evaluate(`(() => {
             const cards = [...document.querySelectorAll('.cards .card')].map((card) => {
@@ -595,6 +638,7 @@ async function run() {
                 fs.mkdirSync(opts.shots, { recursive: true });
             }
             const routes = [
+                { name: 'warmap', path: '/warmap', expect: 'Conquerors of Wraeclast', shot: true, inspect: inspectWarmap },
                 { name: 'home', path: '/', expect: 'Ashbreaker', shot: true, inspect: inspectHome },
                 { name: 'character', path: `/characters/${slug}`, expect: 'Stampede Aftershock Titan', shot: true, inspect: inspectCharacter },
                 { name: 'link', path: '/link', expect: 'Redeem link code', shot: true },

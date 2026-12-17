@@ -6,6 +6,7 @@
     <title>@yield('title', 'Way of Exile')</title>
     <link rel="stylesheet" href="/vendor/signal/signal.css">
     @vite(['resources/css/app.css'])
+    @yield('head')
 </head>
 <body>
 <a class="skip" href="#main">Skip to main content</a>

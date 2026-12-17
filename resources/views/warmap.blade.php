@@ -2,32 +2,92 @@
 
 @section('title', 'War Map · Conquerors of Wraeclast · Way of Exile')
 
-@section('content')
-<section class="wrap war-shell" aria-labelledby="war-title">
-    <h1 id="war-title">Conquerors of Wraeclast War Map</h1>
-    <nav class="war-leagues" aria-label="League">
-        @foreach($warmap->leagues as $league)
-            <a href="{{ route('warmap', ['league' => $league['slug']]) }}" @if($league['slug'] === $warmap->league['slug']) aria-current="page" @endif>{{ $league['label'] }}</a>
-        @endforeach
-    </nav>
+@section('head')
+    @vite(['resources/css/warmap.css', 'resources/js/warmap/main.js'])
+    <link rel="preload" href="/art/warmap/atlas-core.json" as="fetch" crossorigin>
+@endsection
 
-    @if($warmap->meta['sourceUpdatedAt'] === null)
-        <p class="muted">Castle data is unavailable for {{ $warmap->league['label'] }}. Check back after the next update.</p>
-    @endif
-    @if($warmap->meta['sourceUpdatedAt'] !== null)
-        <p>{{ $warmap->meta['castleCount'] }} of {{ $warmap->meta['totalSlots'] }} castles held · {{ number_format($warmap->stats['totalCommanders']) }} commanders · {{ $warmap->stats['underAttackCount'] }} under attack</p>
-        <ul class="war-standings" aria-label="Faction territory">
-            @foreach($warmap->stats['factions'] as $name => $standing)
-                <li style="--faction: {{ $standing['color'] }}; background-image: linear-gradient(transparent, var(--sd-canvas) 80%), url('/art/warmap/banner-{{ strtolower($name) }}.webp')">
-                    <h2>{{ $name }}</h2>
-                    <p>{{ $standing['castles'] }} {{ Str::plural('castle', $standing['castles']) }} · {{ number_format($standing['commanders']) }} {{ Str::plural('commander', $standing['commanders']) }}</p>
-                </li>
+@section('content')
+<section class="war" aria-labelledby="war-title">
+    <header class="war-header">
+        <h1 id="war-title">Conquerors of Wraeclast <span>War Map</span></h1>
+        <nav class="war-switch" aria-label="League">
+            @foreach($warmap->leagues as $league)
+                <a href="{{ route('warmap', ['league' => $league['slug']]) }}" data-league="{{ $league['slug'] }}" title="{{ $league['label'] }}" @if($league['slug'] === $warmap->league['slug']) aria-current="page" @endif>{{ $league['shortLabel'] }}</a>
             @endforeach
-        </ul>
-        <p class="muted">
-            @if($warmap->meta['stale']) Updates delayed. @endif
-            Grinding Gear Games last updated the map <time datetime="{{ $warmap->meta['sourceUpdatedAt'] }}">{{ \Carbon\CarbonImmutable::parse($warmap->meta['sourceUpdatedAt'])->diffForHumans() }}</time>.
-        </p>
-    @endif
+        </nav>
+        <div class="war-update">
+            <span id="updated" role="status">{{ $warmap->meta['sourceUpdatedAt'] ?? 'Awaiting castle data' }}</span>
+            <button id="refresh" hidden>Refresh</button>
+        </div>
+    </header>
+
+    <div class="war-stats">
+        @foreach($warmap->stats['factions'] as $name => $standing)
+            <div style="--team: {{ $standing['color'] }}" data-standing="{{ $name }}">
+                <i></i>{{ $name }} <b>{{ $standing['castles'] }}</b> <span></span>
+            </div>
+        @endforeach
+        <div class="war-total">
+            <span id="commanders">{{ number_format($warmap->stats['totalCommanders']) }} commanders</span>
+            <span id="sieges">{{ $warmap->stats['underAttackCount'] }} under attack</span>
+        </div>
+    </div>
+    <div class="war-share" aria-hidden="true">
+        @foreach($warmap->stats['factions'] as $name => $standing)
+            <i style="--team: {{ $standing['color'] }}; flex-grow: {{ $standing['castles'] }}"></i>
+        @endforeach
+    </div>
+
+    <div class="war-tools" hidden>
+        <input type="search" id="castle-search" aria-label="Find castles by account, number or coordinates" placeholder="Account, #castle or x,y">
+        @foreach($warmap->stats['factions'] as $name => $standing)
+            <button data-filter="{{ $name }}" aria-pressed="false" style="--team: {{ $standing['color'] }}"><i></i>{{ $name }}</button>
+        @endforeach
+        <button data-filter="siege" aria-pressed="false">Under Attack</button>
+        <button data-filter="front" aria-pressed="false">Frontline</button>
+        <button data-filter="weak" aria-pressed="false">Weak &lt; 25%</button>
+        <button id="starter" aria-pressed="true">Starter Atlas</button>
+        <button id="collapse" aria-controls="intel" aria-expanded="true">Hide panel</button>
+    </div>
+    <div class="war-workspace" hidden>
+        <div class="war-map">
+            <div class="war-stage" tabindex="0" role="region" aria-label="Atlas map. Arrow keys pan, plus and minus zoom, zero fits the map, Escape clears selection.">
+                <canvas id="terrain" aria-hidden="true"></canvas>
+                <canvas id="labels" aria-hidden="true"></canvas>
+            </div>
+            <div class="war-compass" aria-hidden="true">N</div>
+            <output id="map-status"></output>
+            <div class="war-controls">
+                <button id="zoom-in" aria-label="Zoom in">+</button>
+                <button id="zoom-out" aria-label="Zoom out">−</button>
+                <button id="fit">Fit</button>
+                <button id="camp">Base Camp</button>
+            </div>
+        </div>
+        <aside id="intel" aria-label="Castle intelligence">
+            <div class="war-tabs" role="tablist" aria-label="War map details">
+                <button id="inspect-tab" role="tab" aria-controls="inspect" aria-selected="true">Inspector</button>
+                <button id="attack-tab" role="tab" aria-controls="attack" aria-selected="false" tabindex="-1">Attack Plan</button>
+                <button id="feed-tab" role="tab" aria-controls="feed" aria-selected="false" tabindex="-1">War Feed</button>
+            </div>
+            <section id="inspect" role="tabpanel" tabindex="0" aria-labelledby="inspect-tab"></section>
+            <section id="attack" role="tabpanel" tabindex="0" aria-labelledby="attack-tab" hidden>
+                <h2>Faction Anchor</h2>
+                <div class="war-switch" role="group" aria-label="Your faction">
+                    <button data-faction="" aria-pressed="true">None</button>
+                    @foreach($warmap->stats['factions'] as $name => $standing)
+                        <button data-faction="{{ $name }}" aria-pressed="false">{{ $name }}</button>
+                    @endforeach
+                </div>
+                <label for="my-account">Your account tag</label>
+                <input id="my-account" placeholder="Name#1234" autocomplete="off" maxlength="80">
+                <div id="targets"></div>
+            </section>
+            <section id="feed" role="tabpanel" tabindex="0" aria-labelledby="feed-tab" hidden></section>
+        </aside>
+    </div>
+    <noscript>Enable JavaScript to explore the Atlas and plan attacks.</noscript>
 </section>
+<script type="application/json" id="warmap-data">{!! Js::encode($warmap) !!}</script>
 @endsection
