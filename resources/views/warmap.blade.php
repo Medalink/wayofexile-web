@@ -61,7 +61,7 @@
                     <div class="war-key">
                         <span>Strength rank · 1+ commander</span>
                         <span>▼ &nbsp; Weak &lt; 25%</span>
-                        <span>➜ &nbsp; Weakest enemy</span>
+                        <span>1+ commander, ≥75% strength ➜ Weakest enemy</span>
                         <span>Flipped &lt; 1 hour</span>
                     </div>
                 </div>

@@ -163,7 +163,7 @@ export function effects(gl, manifest) {
             if (x < -d*2 || y < -d || x>view.w+d*2 || y>view.h+d*2) continue;
             const ink = inks[site.phase >= 0 && site.phase < .4 ? site.from : site.team];
             const wFlag = site.r * 2;
-            flags(site.cx,site.cy+wFlag*.18,wFlag,wFlag*1.34,ink[0],ink[1],ink[2],site.light,c.index*.61+time*2.094,0,depth);
+            flags(site.cx,site.cy+wFlag*.18,wFlag,wFlag*1.34,ink[0],ink[1],ink[2],site.light,c.index*.61+time*2.094,0,site.flagDepth);
             if (state.reducedMotion || site.light < 1) continue;
             const t = time+c.index*1.73;
             if (hot(c) || site.siege || site.phase >= 0) battle(site, view, site.phase >= 0 && !site.siege ? site.phase*2 : t);
