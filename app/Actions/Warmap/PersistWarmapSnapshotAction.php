@@ -34,33 +34,30 @@ final class PersistWarmapSnapshotAction
 
         $result = DB::transaction(function () use ($league, $source, $castles, $payload, $fetched, $import): SyncWarmapResult {
             DB::select('select pg_advisory_xact_lock(hashtext(?))', ['warmap:'.$league->value]);
-            $existing = WarmapSnapshot::query()->where('league_slug', $league->value)->where('source_updated_at', $source)->first();
-            if ($existing !== null) {
-                if (! $import || $existing->castles === null) {
-                    $existing->update($existing->castles === null ? $payload : ['fetched_at' => $fetched]);
+            $history = WarmapSnapshot::query()->where('league_slug', $league->value);
+            $snapshot = (clone $history)->where('source_updated_at', $source)->first();
+            if ($snapshot?->castles !== null) {
+                if (! $import) {
+                    $snapshot->update(['fetched_at' => $fetched]);
                 }
 
-                return new SyncWarmapResult($league, $existing->castle_count, 0, false);
+                return new SyncWarmapResult($league, $snapshot->castle_count, 0, false);
             }
 
-            $next = WarmapSnapshot::forLeague($league)->where('source_updated_at', '>', $source)->oldest('source_updated_at')->first();
+            $next = (clone $history)->where('source_updated_at', '>', $source)->oldest('source_updated_at')->first();
             if (! $import && $next !== null) {
                 return new SyncWarmapResult($league, $next->castle_count, 0, false);
             }
 
-            $previous = WarmapSnapshot::forLeague($league)->where('source_updated_at', '<', $source)->latest('source_updated_at')->first();
-            $snapshot = WarmapSnapshot::query()->create([
+            $previous = $history->where('source_updated_at', '<', $source)->latest('source_updated_at')->first();
+            $snapshot ??= new WarmapSnapshot([
                 'league_slug' => $league->value,
                 'league_name' => $league->apiName(),
                 'source_updated_at' => $source,
-                ...$payload,
             ]);
+            $snapshot->fill($payload)->save();
 
-            $events = $this->events($previous, $snapshot);
-            if ($next !== null) {
-                WarmapEvent::query()->where('snapshot_id', $next->id)->delete();
-                $this->events($snapshot, $next);
-            }
+            $events = $this->reconcile($previous, $snapshot) + $this->reconcile($snapshot, $next);
 
             return new SyncWarmapResult($league, count($castles), $events, true);
         });
@@ -74,9 +71,14 @@ final class PersistWarmapSnapshotAction
         return $result;
     }
 
-    private function events(?WarmapSnapshot $previous, WarmapSnapshot $snapshot): int
+    private function reconcile(?WarmapSnapshot $previous, ?WarmapSnapshot $snapshot): int
     {
-        $events = CastleGraph::diffSnapshots($previous?->castles, $snapshot->castles ?? [], $snapshot->source_updated_at);
+        if ($previous?->castles === null || $snapshot?->castles === null) {
+            return 0;
+        }
+
+        $events = CastleGraph::diffSnapshots($previous->castles, $snapshot->castles, $snapshot->source_updated_at);
+        WarmapEvent::query()->where('snapshot_id', $snapshot->id)->delete();
         if ($events !== []) {
             WarmapEvent::query()->insert(array_map(
                 static fn (array $event): array => $event + ['league_slug' => $snapshot->league_slug, 'snapshot_id' => $snapshot->id],

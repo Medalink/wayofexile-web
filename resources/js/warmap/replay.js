@@ -9,7 +9,7 @@ export function replay(state, load) {
     const scrub = $('#scrub');
     const play = $('#play');
     const toggle = $('#replay');
-    let live, request, timer, frames, events;
+    let live, liveAnchor, request, timer, frames, events;
     let speed = 1;
 
     function pause() {
@@ -26,6 +26,7 @@ export function replay(state, load) {
         toggle.setAttribute('aria-pressed', false);
         state.flips = null;
         state.replaying = false;
+        state.anchorIndex = liveAnchor;
         load(live, false);
         live = frames = events = null;
     }
@@ -33,8 +34,17 @@ export function replay(state, load) {
     function show(i) {
         const frame = frames[i];
         const { sourceUpdatedAt, castles, counts } = frame;
-        const previous = new Map(frames[i - 1]?.castles.map(c => [c.index, c.faction]));
-        state.flips = new Set(castles.filter(c => previous.has(c.index) && previous.get(c.index) !== c.faction).map(c => c.index));
+        const previous = frames[i - 1];
+        const recent = events.filter(e => e.occurred_at <= sourceUpdatedAt);
+        const flips = previous ? recent.filter(e => e.event_type === 'flipped' && e.occurred_at > previous.sourceUpdatedAt) : [];
+        state.flips = new Set(flips.map(e => e.castle_index));
+        let flipCount = flips.length;
+        const factionsBefore = new Map(previous?.castles.map(c => [c.index, c.faction]));
+        for (const c of castles) {
+            if (state.flips.has(c.index) || !factionsBefore.has(c.index) || factionsBefore.get(c.index) === c.faction) continue;
+            state.flips.add(c.index);
+            flipCount++;
+        }
         const factions = Object.fromEntries(names.map(name => [name, { castles: counts[name] }]));
         const history = frames.slice(0, i + 1).map(f => ({ at: f.sourceUpdatedAt, counts: f.counts }));
         const hotspots = castles.toSorted((a, b) => b.commanders - a.commanders).slice(0, 10);
@@ -44,7 +54,7 @@ export function replay(state, load) {
             stats: { factions, hotspots, totalCommanders: frame.totalCommanders,
                 underAttackCount: frame.underAttackCount, topAccounts: frame.topAccounts },
             momentum24h: { history, delta: null },
-            events: events.filter(e => e.occurred_at <= sourceUpdatedAt).slice(0, 40),
+            events: recent.slice(0, 40),
         }), false);
         scrub.value = i;
         $('#frame').textContent = (i + 1) + ' / ' + frames.length;
@@ -57,7 +67,7 @@ export function replay(state, load) {
             score.textContent = name + ' ' + counts[name];
             return score;
         }));
-        $('#flips').textContent = state.flips.size + (state.flips.size === 1 ? ' flip' : ' flips');
+        $('#flips').textContent = flipCount + (flipCount === 1 ? ' flip' : ' flips');
         if (i === frames.length - 1) pause();
     }
 
@@ -79,6 +89,7 @@ export function replay(state, load) {
     toggle.onclick = async () => {
         if (live) return close();
         live = state.map;
+        liveAnchor = state.anchorIndex;
         state.replaying = true;
         toggle.setAttribute('aria-pressed', true);
         $('#timeline').hidden = false;
