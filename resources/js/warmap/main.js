@@ -82,8 +82,10 @@ function renderer(cam, redraw) {
         if (!state.paused) ambience += (time - (lastTime ?? time)) / 1000;
         else if (!state.frozen) ambience = state.map.time % 600;
         lastTime = state.paused ? null : time;
-        if (draw) draw(state, view, state.reducedMotion ? 0 : ambience, changed);
-        else if (changed) fallback(state, view);
+        if (draw) {
+            const ready = draw(state, view, state.reducedMotion ? 0 : ambience, changed);
+            cam.measure(time, ready);
+        } else if (changed) fallback(state, view);
         if (changed) labels(state, view, cam.screen, !draw);
         return draw && !state.reducedMotion && !state.paused;
     };
@@ -120,7 +122,6 @@ function start(initial) {
         if (!inView || document.hidden) return;
         const before = state.map;
         timeline.step(time);
-        cam.measure(time);
         const moving = cam.step(time);
         const v = cam.view;
         if (!v.w || !v.h) return;

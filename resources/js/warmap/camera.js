@@ -78,21 +78,37 @@ export function camera(stage, state, redraw, select) {
         resolution.addEventListener('change', watchResolution);
         resize();
     }
-    let lastFrame, startTime, frames;
-    function measure(time) {
+    let lastFrame, startTime, frames, worst, slowWindows;
+    function measure(time, ready) {
         if (view.quality === 2) return;
-        if (!lastFrame || time - lastFrame > 250 || state.paused || state.reducedMotion) {
-            startTime = time;
-            frames = 0;
-        } else if (time - startTime >= 1000) {
-            if (time - startTime > 20 * (frames + 1)) {
-                view.quality++;
-                resize();
-            }
-            startTime = time;
-            frames = 0;
-        } else frames++;
+        if (!ready || state.paused || state.reducedMotion) {
+            lastFrame = undefined;
+            return;
+        }
+        const previous = lastFrame;
         lastFrame = time;
+        if (previous === undefined || time - previous > 250) {
+            startTime = time + 1000;
+            slowWindows = frames = worst = 0;
+            return;
+        }
+        if (previous < startTime) {
+            if (time >= startTime) startTime = time;
+            return;
+        }
+        const gap = time - previous;
+        frames++;
+        worst = Math.max(worst, gap);
+        const elapsed = time - startTime;
+        if (elapsed < 1000) return;
+        slowWindows = elapsed - worst > 20 * (frames - 1) ? slowWindows + 1 : 0;
+        if (slowWindows === 2) {
+            view.quality++;
+            slowWindows = 0;
+            resize();
+        }
+        startTime = time;
+        frames = worst = 0;
     }
     new ResizeObserver(resize).observe(stage);
     setInterval(() => {

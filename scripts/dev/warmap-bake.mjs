@@ -114,7 +114,7 @@ mesh('tent', pins + 'ezomyte/ezomytetentcluster02.fmt', 135);
 
 const ground = {};
 for (const biome of ['grass', 'forest', 'sand']) {
-    const stem = world + 'textures/' + (biome === 'rock' ? 'precursorcity/egm_rockmountain02' : 'ground/g_egm_' + biome + '01');
+    const stem = world + 'textures/ground/g_egm_' + biome + '01';
     ground[biome] = {
         albedo: texture(biome + '-albedo', stem + '_colour.dds'),
         normal: texture(biome + '-normal', stem + '_normal.dds'),

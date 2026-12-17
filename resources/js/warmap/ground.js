@@ -55,6 +55,7 @@ layout(location=1) in vec3 owner;
 layout(location=2) in vec3 neighbor;
 flat out vec3 leftInk, rightInk;
 out float side;
+flat out float core;
 void main(){
     vec4 a = project(vec3(ends.x,0.,-ends.y));
     vec4 b = project(vec3(ends.z,0.,-ends.w));
@@ -62,7 +63,8 @@ void main(){
     float end = float(gl_VertexID>>1);
     vec4 p = mix(a,b,end);
     float scale = clamp(camera.z / 24., .36, 1.55);
-    float width = owner == neighbor ? max(.8,1.15*scale) : 12.*scale;
+    float width = owner == neighbor ? max(.8,1.15*scale) : max(6.,12.*scale);
+    core = max(.21, 2./width);
     side = (gl_VertexID&1)==1 ? 1. : (neighbor.r == 0. ? 0. : -1.);
     p.xy += (vec2(-dir.y,dir.x)*side*width + dir*(end-.5)*1.4)*p.w/lens.xy;
     gl_Position = p;
@@ -117,6 +119,7 @@ export function ground(gl, assets, depth) {
     const edges = program(gl, border, `
         flat in vec3 leftInk, rightInk;
         in float side;
+        flat in float core;
         out vec4 frag;
         void main() {
             if (leftInk == rightInk) {
@@ -125,8 +128,8 @@ export function ground(gl, assets, depth) {
             }
             float d = abs(side);
             vec3 ink = side > 0. ? leftInk : rightInk;
-            float heat = rightInk.r == 0. ? 0. : 1.-smoothstep(.035,.21,d);
-            vec3 ember = mix(vec3(1.,.83,.39),vec3(1.,.24,.035),smoothstep(.0,.09,d));
+            float heat = rightInk.r == 0. ? 0. : 1.-smoothstep(core/6.,core,d);
+            vec3 ember = mix(vec3(1.,.83,.39),vec3(1.,.24,.035),smoothstep(.0,core*(3./7.),d));
             frag = vec4(mix(ink,ember,heat),mix(.78,1.,heat)*(1.-smoothstep(.26,1.,d)));
         }`);
     const cache = new WeakMap(), cells = new Float32Array(400);

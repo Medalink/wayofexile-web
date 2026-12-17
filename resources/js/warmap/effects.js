@@ -147,13 +147,13 @@ export function effects(gl, manifest) {
         if (!state.reducedMotion) {
             frontlines(state.map, view, time);
             march(state.map, view);
-            for (let i=0;i<10;i+=1+view.quality) {
-                const w = Math.min(view.w,view.h*2.1)*(.46+.09*(i%3));
-                const x = (i%5)*view.w*.26 + Math.sin(time*.13+i*3.7)*view.w*.115;
-                const y = (i<5 ? 0 : view.h) + Math.cos(time*.18+i*9)*view.h*.09;
-                const cloud = i%2 ? fog : mist;
-                cloud(x,y,w,w*.48,.63,.69,.8,.33);
-            }
+        }
+        for (let i=0;i<10;i++) {
+            const w = Math.min(view.w,view.h*2.1)*(.46+.09*(i%3));
+            const x = (i%5)*view.w*.26 + Math.sin(time*.13+i*3.7)*view.w*.115;
+            const y = (i<5 ? 0 : view.h) + Math.cos(time*.18+i*9)*view.h*.09;
+            const cloud = i%2 ? fog : mist;
+            cloud(x,y,w,w*.48,.63,.69,.8,.33);
         }
         const route = state.route;
         if (route || state.selected) {

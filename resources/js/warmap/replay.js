@@ -378,9 +378,10 @@ export function replay(state, initial, load, redraw) {
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented || bar.hidden || controls.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
         if (event.target.matches('input:not(#scrub), textarea, select, [contenteditable]')) return;
-        if (event.key === ' ' && event.target === document.body) {
+        if (event.key === ' ' && event.target.matches('body, .war-stage')) {
             event.preventDefault();
-            return togglePlay();
+            if (!event.repeat) togglePlay();
+            return;
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();

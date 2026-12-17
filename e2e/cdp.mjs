@@ -10,6 +10,7 @@ const CALL_MS = 15_000;
 const POLL_MS = 25;
 const ARGUMENTS = [
     '--headless=new',
+    ...(process.platform === 'linux' ? ['--use-angle=swiftshader'] : []),
     '--no-first-run',
     '--no-default-browser-check',
     '--disable-extensions',

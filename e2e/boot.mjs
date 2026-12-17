@@ -275,6 +275,7 @@ async function main() {
 
         await psql(`create database ${database}`);
         await command('php', ['artisan', 'migrate', '--force', '--no-interaction'], { env });
+        await command('php', ['artisan', 'wayofexile:import-castles', path.join(repo, 'e2e', 'castles')], { env });
 
         await startServe('serve', port, env);
         await startServe('serve-refused', refusedPort, refusedEnv);

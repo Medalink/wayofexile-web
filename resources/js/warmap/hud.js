@@ -4,7 +4,8 @@ const $ = selector => document.querySelector(selector);
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const num = value => value.toLocaleString();
-const percent = c => `${Math.round(c.relative_strength * 100)}%`;
+const strength = c => `<span data-strength="${c.index}"></span>`;
+const commanders = c => `<span data-commanders="${c.index}"></span>`;
 const date = time => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const change = value => value > 0 ? '+' + value : String(value);
 const owner = name => `<button class="war-owner" data-owner="${escape(name)}">${escape(name)}</button>`;
@@ -12,7 +13,7 @@ const owner = name => `<button class="war-owner" data-owner="${escape(name)}">${
 function castleRow(c, note = '') {
     return `<button class="war-row" data-castle="${c.index}" style="--team:${c.color}">
         <span><i></i><b>#${c.index} ${c.faction}</b> (${c.x}, ${c.y})</span>
-        <span>${percent(c)} · ${num(c.commanders)} commanders${c.flags.UnderAttack ? ' · Siege' : ''}${c.flags.Bloodmoon ? ' · Bloodmoon' : ''}</span>
+        <span>${strength(c)} · ${commanders(c)} commanders${c.flags.UnderAttack ? ' · Siege' : ''}${c.flags.Bloodmoon ? ' · Bloodmoon' : ''}</span>
         ${note}</button>`;
 }
 
@@ -33,7 +34,7 @@ function brief(route) {
         <p>From ${launch} · ${route.compass} · ${route.distanceBlocks.toFixed(1)} blocks</p>
         <p>${route.offset}</p>
         <div>${route.launchCastle ? '' : 'Base Camp → '}${chain}</div>
-        <p>Target at ${percent(route.target)} · ${num(route.target.commanders)} commanders</p>
+        <p>Target at ${strength(route.target)} · ${commanders(route.target)} commanders</p>
         <p class="muted">From Base Camp (0, 0) · ${route.baseCompass} · ${route.baseDistanceBlocks.toFixed(1)} blocks</p>
     </section>`;
 }
@@ -52,8 +53,8 @@ function inspect(state) {
         <h2 data-banner="${c.faction}">${c.faction} #${c.index}</h2>
         <p>${team.stronghold} · (${c.x}, ${c.y})</p></div>
         <div class="war-badges">${badges}</div>
-        <div class="war-strength"><b>${percent(c)} strength</b><span>${num(c.commanders)} commanders</span></div>
-        <progress max="100" value="${Math.round(c.relative_strength * 100)}" style="--team:${c.color}" aria-label="Castle strength"></progress>
+        <div class="war-strength"><b>${strength(c)} strength</b><span>${commanders(c)} commanders</span></div>
+        <progress max="100" data-strength="${c.index}" style="--team:${c.color}" aria-label="Castle strength"></progress>
         <p>Held by ${owner(c.account)}</p>
         <p class="muted">Captured ${date(c.captured)}</p>
         <p>${c.distanceFromOrigin.toFixed(1)} blocks from Base Camp</p>
@@ -91,7 +92,7 @@ function feed(map) {
         ${!delta ? '<p class="muted">Collecting 24 hours of history.</p>' : ''}
         ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th style="--team:${stats.factions[n].color}">${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`;
     return `${momentum}<h3>Top Castle Lords</h3>
-        ${stats.topAccounts.map(a => `<div class="war-lord">${owner(a.account)}<span>${a.castles} held · ${num(a.commanders)} commanders</span></div>`).join('') || '<p>No castles held.</p>'}
+        ${stats.topAccounts.map((a, rank) => `<div class="war-lord">${owner(a.account)}<span data-lord="${rank}"></span></div>`).join('') || '<p>No castles held.</p>'}
         <h3>Recent events</h3>${events(map)}`;
 }
 
@@ -124,13 +125,11 @@ export function standings(map) {
     else freshness(map.data);
 }
 
-const rendered = new WeakMap();
-function content(panel, html) {
-    if (rendered.get(panel) === html) return;
-    rendered.set(panel, html);
+function rebuild(panel, html) {
     const focused = document.activeElement;
     const key = panel.contains(focused) && focused.matches('button') ? Object.keys(focused.dataset)[0] : null;
-    const selector = key && '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]';
+    const selector = key ? '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]'
+        : panel.contains(focused) && focused.matches('summary') ? 'summary' : null;
     const index = selector && Array.prototype.indexOf.call(panel.querySelectorAll(selector), focused);
     const expanded = panel.querySelector('details')?.open;
     panel.innerHTML = html;
@@ -138,11 +137,45 @@ function content(panel, html) {
     if (selector) panel.querySelectorAll(selector)[index]?.focus({ preventScroll: true });
 }
 
+function bindValue(node) {
+    const { strength, commanders, lord } = node.dataset;
+    const index = Number(strength ?? commanders ?? lord);
+    let previous, held;
+    return map => {
+        if (lord !== undefined) {
+            const account = map.data.stats.topAccounts[index];
+            if (held === account.castles && previous === account.commanders) return;
+            held = account.castles;
+            previous = account.commanders;
+            node.textContent = `${held} held · ${num(previous)} commanders`;
+            return;
+        }
+        const castle = map.byIndex.get(index);
+        const value = strength === undefined ? castle.commanders : Math.round(castle.relative_strength * 100);
+        if (value === previous) return;
+        previous = value;
+        if (node.tagName === 'PROGRESS') node.value = value;
+        else node.textContent = strength === undefined ? num(value) : value + '%';
+    };
+}
+
+const rendered = new WeakMap();
+function content(panel, html, map) {
+    let view = rendered.get(panel);
+    if (view?.html !== html) {
+        rebuild(panel, html);
+        const values = Array.from(panel.querySelectorAll('[data-strength], [data-commanders], [data-lord]'), bindValue);
+        view = { html, values };
+        rendered.set(panel, view);
+    }
+    for (const update of view.values) update(map);
+}
+
 export function panels(state) {
     if (!$('#intel').hidden) {
-        if (!$('#inspect').hidden) content($('#inspect'), inspect(state));
-        if (!$('#attack').hidden) content($('#targets'), targets(state));
-        if (!$('#feed').hidden) content($('#feed'), feed(state.map));
+        if (!$('#inspect').hidden) content($('#inspect'), inspect(state), state.map);
+        if (!$('#attack').hidden) content($('#targets'), targets(state), state.map);
+        if (!$('#feed').hidden) content($('#feed'), feed(state.map), state.map);
     }
     for (const button of document.querySelectorAll('[data-faction]')) {
         const active = String(button.dataset.faction === state.faction);

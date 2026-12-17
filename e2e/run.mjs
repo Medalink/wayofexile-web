@@ -506,7 +506,7 @@ async function run() {
             const deadline = performance.now() + 10000;
             if (document.querySelector('#intel').hidden) document.querySelector('#collapse').click();
             if (!document.querySelector('#timeline').hidden) document.querySelector('#live').click();
-            while (toggle.disabled && performance.now() < deadline && document.querySelector('#territory').getContext('webgl2')) {
+            while (toggle.disabled && performance.now() < deadline) {
                 await new Promise(requestAnimationFrame);
             }
             stage.scrollIntoView({ block: 'center' });
@@ -516,11 +516,14 @@ async function run() {
                 castles: JSON.parse(document.querySelector('#warmap-data').textContent).castles,
             };
         })()`);
-        for (const tilted of data.webgl ? [true, false] : [false]) {
+        assert.ok(data.webgl, `${width}px War Map did not enable 3D`);
+        assert.ok(data.castles.length, 'No castles to select. Run php artisan wayofexile:import-castles e2e/castles');
+        for (const tilted of [true, false]) {
             const rect = await tab.evaluate(`(async () => {
                 const button = document.querySelector('#perspective');
                 if (button.getAttribute('aria-pressed') !== '${tilted}') button.click();
                 await new Promise(requestAnimationFrame);
+                if (button.getAttribute('aria-pressed') !== '${tilted}') throw Error('War Map view did not switch');
                 return document.querySelector('.war-stage').getBoundingClientRect().toJSON();
             })()`);
             const view = { w: Math.round(rect.width), h: Math.round(rect.height) };
@@ -705,55 +708,56 @@ async function run() {
         assert.ok(page.right <= page.view && page.scroll <= 1, 'long character name is clipped');
     };
 
-    const { json: replay } = await apiReq(base, '/api/v1/public/warmap/replay?league=sc&window=0');
-    if (replay.first !== null && replay.last > replay.first) {
-        await check('War Map opens a paused UTC link, tracks a drag and clears time on Back to Live', async () => {
-            const browser = await Browser.start(browserCommand(opts.browser));
+    await check('War Map opens a paused UTC link, tracks a drag and clears time on Back to Live', async () => {
+        const { status, json: replay } = await apiReq(base, '/api/v1/public/warmap/replay?league=sc&window=0');
+        assert.equal(status, 200);
+        assert.ok(replay.first !== null && replay.last > replay.first,
+            'War Map needs at least two Softcore snapshots. Run php artisan wayofexile:import-castles e2e/castles');
+        const browser = await Browser.start(browserCommand(opts.browser));
+        try {
+            const at = Math.floor((replay.first + replay.last) / 2);
+            const time = new Date(at * 1000).toISOString().replace('.000Z', 'Z');
+            const tab = await browser.open(base + '/warmap?league=sc&t=' + time);
             try {
-                const at = Math.floor((replay.first + replay.last) / 2);
-                const time = new Date(at * 1000).toISOString().replace('.000Z', 'Z');
-                const tab = await browser.open(base + '/warmap?league=sc&t=' + time);
-                try {
-                    const slider = await tab.evaluate(`(async () => {
-                        const deadline = performance.now() + 8000;
-                        const frame = document.querySelector('#frame-time');
-                        while (!frame.dateTime && performance.now() < deadline) await new Promise(requestAnimationFrame);
-                        const rect = document.querySelector('#scrub').getBoundingClientRect();
-                        return { at: frame.dateTime, play: document.querySelector('#play').innerText,
-                            x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width };
-                    })()`);
-                    assert.equal(slider.at, time);
-                    assert.equal(slider.play, 'Play');
-                    assert.ok(slider.width > 0);
-                    const mouse = (type, x) => tab.send('Input.dispatchMouseEvent', {
-                        type, x, y: slider.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
-                    });
-                    await mouse('mousePressed', slider.x);
-                    await mouse('mouseMoved', slider.x + slider.width / 3);
-                    await mouse('mouseReleased', slider.x + slider.width / 3);
-                    const linked = await tab.evaluate(`(async () => {
-                        const end = performance.now() + 1500;
-                        const stamp = () => new URL(location.href).searchParams.get('t');
-                        while (performance.now() < end && stamp() !== document.querySelector('#frame-time').dateTime) await new Promise(requestAnimationFrame);
-                        return stamp();
-                    })()`);
-                    assert.ok(Date.parse(linked) > at * 1000);
-                    assert.equal(await tab.evaluate("document.querySelector('#frame-time').dateTime"), linked);
-                    assert.equal(await tab.evaluate(`(async () => {
-                        document.querySelector('#live').click();
-                        const end = performance.now() + 1500;
-                        while (performance.now() < end && new URL(location.href).searchParams.has('t')) await new Promise(requestAnimationFrame);
-                        return new URL(location.href).searchParams.has('t');
-                    })()`), false);
-                    assert.deepEqual(tab.problems, []);
-                } finally {
-                    await tab.close();
-                }
+                const slider = await tab.evaluate(`(async () => {
+                    const deadline = performance.now() + 8000;
+                    const frame = document.querySelector('#frame-time');
+                    while (!frame.dateTime && performance.now() < deadline) await new Promise(requestAnimationFrame);
+                    const rect = document.querySelector('#scrub').getBoundingClientRect();
+                    return { at: frame.dateTime, play: document.querySelector('#play').innerText,
+                        x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width };
+                })()`);
+                assert.equal(slider.at, time);
+                assert.equal(slider.play, 'Play');
+                assert.ok(slider.width > 0);
+                const mouse = (type, x) => tab.send('Input.dispatchMouseEvent', {
+                    type, x, y: slider.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+                });
+                await mouse('mousePressed', slider.x);
+                await mouse('mouseMoved', slider.x + slider.width / 3);
+                await mouse('mouseReleased', slider.x + slider.width / 3);
+                const linked = await tab.evaluate(`(async () => {
+                    const end = performance.now() + 1500;
+                    const stamp = () => new URL(location.href).searchParams.get('t');
+                    while (performance.now() < end && stamp() !== document.querySelector('#frame-time').dateTime) await new Promise(requestAnimationFrame);
+                    return stamp();
+                })()`);
+                assert.ok(Date.parse(linked) > at * 1000);
+                assert.equal(await tab.evaluate("document.querySelector('#frame-time').dateTime"), linked);
+                assert.equal(await tab.evaluate(`(async () => {
+                    document.querySelector('#live').click();
+                    const end = performance.now() + 1500;
+                    while (performance.now() < end && new URL(location.href).searchParams.has('t')) await new Promise(requestAnimationFrame);
+                    return new URL(location.href).searchParams.has('t');
+                })()`), false);
+                assert.deepEqual(tab.problems, []);
             } finally {
-                browser.stopNow();
+                await tab.close();
             }
-        });
-    }
+        } finally {
+            browser.stopNow();
+        }
+    });
 
     await check('headless browser renders all pages cleanly at 1280px and 390px with >= 14px text', async () => {
         const browser = await Browser.start(browserCommand(opts.browser));

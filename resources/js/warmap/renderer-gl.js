@@ -37,20 +37,31 @@ export async function rendererGL(gl, manifest, redraw, current) {
     const models = fortresses(gl, manifest, assets, factions);
     const terrain = ground(gl, assets, models.depth);
     const fx = effects(gl, manifest);
-    let pending = true, props = true;
+    let pending = true, props = true, loading = 0;
+    function defer(task) {
+        loading++;
+        requestAnimationFrame(async () => {
+            try {
+                await task();
+            } catch (error) {
+                console.warn('War Map art unavailable', error);
+            } finally {
+                loading--;
+                if (current()) redraw();
+            }
+        });
+    }
     async function loadProps() {
         const names = ['construction', 'catapult', 'tent'];
         Object.assign(assets, await load(names));
         if (!current()) return;
         models.install(names);
-        redraw();
     }
-    function loadEffects() {
-        const names = ['fog1', 'fog3', 'smoke', 'torch', 'flame', 'embers', 'dust', 'shockwave', 'explosion', 'trail'];
-        Promise.allSettled(names.map(async name => {
+    function loadEffects(names) {
+        return Promise.allSettled(names.map(async name => {
             const source = await image(name + '.webp');
             if (current()) fx.sheets[name] = texture(gl, source);
-        })).then(() => { if (current()) redraw(); });
+        }));
     }
     return (state, view, time, changed) => {
         if (changed) models.update(state.sites, view);
@@ -63,11 +74,13 @@ export async function rendererGL(gl, manifest, redraw, current) {
         fx.above(state, view, time);
         if (props) {
             props = false;
-            requestAnimationFrame(() => loadProps().catch(error => console.warn('Siege art unavailable', error)));
+            defer(loadProps);
+            defer(() => loadEffects(['fog1', 'fog3']));
         }
         if (pending && !state.reducedMotion) {
             pending = false;
-            requestAnimationFrame(loadEffects);
+            defer(() => loadEffects(['smoke', 'torch', 'flame', 'embers', 'dust', 'shockwave', 'explosion', 'trail']));
         }
+        return loading === 0;
     };
 }

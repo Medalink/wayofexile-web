@@ -13,12 +13,17 @@ function marker(ctx, site, state, art) {
         ctx.strokeStyle = color;
         ctx.stroke();
     }
-    if (r < 5.5 && !selected && !highlighted && !c.flags.UnderAttack) {
+    const crown = selected || highlighted || c.flags.UnderAttack ? 1 : Math.max(0, Math.min(1, (r - 4.75) / 1.5));
+    if (crown < 1) {
+        ctx.globalAlpha = site.light * (1 - crown);
         ring(r * .76, '#080a0d', 2);
         ctx.fillStyle = c.color;
         ctx.fill();
-        ctx.globalAlpha = 1;
-        return;
+        if (!crown) {
+            ctx.globalAlpha = 1;
+            return;
+        }
+        ctx.globalAlpha = site.light * crown;
     }
     ring(r, '#070809', 3.5);
     ctx.fillStyle = '#0a1018';
