@@ -59,7 +59,7 @@ export function layout(state, view) {
         s.d = s.size * s.scale;
         const depth = (c.y - view.y) * view.cos;
         s.depth = fixtureDepth(view, depth - s.size * (view.cos ? .55 : 1));
-        s.flagDepth = view.cos ? fixtureDepth(view, depth - s.size * .601) : -1;
+        s.flagDepth = view.cos ? Math.max(-1, fixtureDepth(view, depth - s.size * .601) - view.flagBias) : -1;
         s.r = Math.max(view.w < 540 ? 4.6 : 8.5, Math.min(31, s.d * .2));
         s.cx = s.x - s.d * .12 + s.r * .88;
         s.cy = s.y - s.d * (view.cos ? heights[c.team] : .19) - s.r * .94;

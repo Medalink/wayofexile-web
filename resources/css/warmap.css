@@ -401,7 +401,7 @@
 }
 @media (max-width: 720px) {
   .war-tools button { padding-inline: 7px; flex: 1 0 auto; }
-  .war-map:has(#timeline:not([hidden])) { min-block-size: 540px; }
+  .war-map:has(#timeline:not([hidden])) { min-block-size: max(540px, 100dvh - var(--map-top, 310px)); }
   #timeline { padding: 8px 12px; gap: 4px; }
   .war-track { flex-basis: 100%; }
   .war-times { display: grid; grid-template-columns: 1fr auto; }

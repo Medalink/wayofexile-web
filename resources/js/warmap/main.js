@@ -56,6 +56,8 @@ function renderer(cam, redraw) {
         try {
             const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, failIfMajorPerformanceCaveat: true });
             if (gl) {
+                const bits = gl.getParameter(gl.DEPTH_BITS);
+                cam.view.flagBias = bits < 24 ? 8 / (2 ** bits - 1) : 0;
                 const current = () => token === version && !gl.isContextLost();
                 const manifest = await (await asset('manifest.json')).json();
                 const scene = await rendererGL(gl, manifest, redraw, current, fallbackView);
@@ -193,7 +195,7 @@ function start(initial) {
         if (!fly || !point) return;
         if (matchMedia('(max-width: 960px)').matches) $('.war-map').scrollIntoView({ block: 'start' });
         if (state.route) cam.fitBounds(state.route.points);
-        else cam.focusWorld(point.x, point.y, 65);
+        else cam.fitBounds([point]);
     }
 
     function load(map, reset = false, rendering = false) {
@@ -295,7 +297,7 @@ function start(initial) {
         expand($('#intel').hidden);
         panels(state);
     };
-    $('#fit').onclick = () => cam.fitBounds();
+    $('#fit').onclick = cam.fitVisible;
     $('#zoom-in').onclick = () => cam.zoom(1.5);
     $('#zoom-out').onclick = () => cam.zoom(1 / 1.5);
     setInterval(() => { if (!pending && !state.replaying) freshness(state.map.data); }, 60000);

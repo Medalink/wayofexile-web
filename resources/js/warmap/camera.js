@@ -2,8 +2,8 @@ import { bounds, fit, lens, project, offset } from './projection.js';
 
 export function camera(stage, state, redraw, select) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const view = { quality: 0, x: 0, y: 0, zoom: 1, w: 0, h: 0, sin: 1, cos: 0, perspective: 0 };
-    let destination, last, fitted = true;
+    const view = { quality: 0, flagBias: 0, x: 0, y: 0, zoom: 1, w: 0, h: 0, sin: 1, cos: 0, perspective: 0 };
+    let destination, last, fitted = true, fitPoints;
     function screen(p) {
         return project(view, p.x, p.y, 0, {});
     }
@@ -21,6 +21,9 @@ export function camera(stage, state, redraw, select) {
         fitted = false;
         destination = { x, y, zoom: limit(zoom) };
         constrain(destination);
+        moveTo(instant);
+    }
+    function moveTo(instant) {
         last = performance.now();
         state.hover = null;
         if (instant || motion.matches) {
@@ -30,13 +33,20 @@ export function camera(stage, state, redraw, select) {
         redraw();
     }
     function fitBounds(points, instant = false) {
+        const stretch = view.stretch;
         const { x, y, zoom } = fit(view, points);
-        focusWorld(x, y, zoom, instant);
-        fitted = !points;
+        fitted = true;
+        fitPoints = points;
+        destination = { x, y, zoom, stretch: view.stretch, fitStretch: view.fitStretch };
+        view.stretch = view.fitStretch = stretch;
+        moveTo(instant);
+    }
+    function fitVisible() {
+        fitBounds(state.visible.size && state.visible.size < state.map.castles.length ? [...state.visible] : null);
     }
     function perspective(enabled) {
         lens(view, enabled);
-        if (fitted) fitBounds(null, true);
+        if (fitted) fitBounds(fitPoints, true);
         redraw();
     }
     function step(time) {
@@ -46,7 +56,9 @@ export function camera(stage, state, redraw, select) {
         view.x += (destination.x - view.x) * ease;
         view.y += (destination.y - view.y) * ease;
         view.zoom += (destination.zoom - view.zoom) * ease;
+        if (fitted) view.stretch = view.fitStretch += (destination.fitStretch - view.fitStretch) * ease;
         if (motion.matches || (Math.hypot(view.x - destination.x, view.y - destination.y) * view.zoom < 0.25
+            && (!fitted || Math.abs(view.fitStretch - destination.fitStretch) < .001)
             && Math.abs(view.zoom - destination.zoom) < 0.02)) {
             Object.assign(view, destination);
             destination = null;
@@ -55,8 +67,12 @@ export function camera(stage, state, redraw, select) {
     }
     const summary = stage.parentElement.querySelector('#tactical-summary');
     const footer = stage.parentElement.querySelector('.war-footer');
+    const leaders = summary.querySelector('#leaders');
+    let listOpen = leaders.open;
     const resize = () => {
         const rect = stage.getBoundingClientRect();
+        const listChanged = view.top > 0 && listOpen !== leaders.open;
+        listOpen = leaders.open;
         view.top = summary.hidden ? 0 : summary.getBoundingClientRect().bottom - rect.top;
         view.bottom = rect.bottom - footer.getBoundingClientRect().top;
         view.w = stage.clientWidth;
@@ -65,9 +81,12 @@ export function camera(stage, state, redraw, select) {
         view.dpr = Math.min(cap, devicePixelRatio);
         view.samples = Math.max(1, Math.min(cap, Math.sqrt(3000000 / (view.w * view.h))));
         lens(view, !!view.cos);
-        if (fitted && view.w && view.h) fitBounds(null, true);
-        else constrain(view);
-        if (destination) constrain(destination);
+        if (fitted && view.w && view.h) {
+            fitBounds(fitPoints, !listChanged);
+        } else {
+            constrain(view);
+            if (destination) constrain(destination);
+        }
         redraw();
     };
     let resolution, pixelRatio;
@@ -194,11 +213,11 @@ export function camera(stage, state, redraw, select) {
         const direction = directions[e.key];
         if (direction) {
             focusWorld(view.x + direction[0] * 90 / view.zoom, view.y + direction[1] * 90 / view.zoom, view.zoom);
-        } else if (e.key === '0') fitBounds();
+        } else if (e.key === '0') fitVisible();
         else if (e.key === 'Escape') select(null);
         else if (['+', '=', '-'].includes(e.key)) zoom(e.key === '-' ? 0.7 : 1.4);
         else return;
         e.preventDefault();
     });
-    return { view, screen, step, measure, perspective, fitBounds, focusWorld, zoom };
+    return { view, screen, step, measure, perspective, fitBounds, fitVisible, zoom };
 }
