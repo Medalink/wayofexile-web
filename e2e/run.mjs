@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fit, lens, project } from '../resources/js/warmap/projection.js';
 import { Browser, browserCommand } from './cdp.mjs';
 
 function parseArgs(argv) {
@@ -499,6 +500,43 @@ async function run() {
     })).then(() => true)`);
 
     const inspectWarmap = async (tab, width) => {
+        const data = await tab.evaluate(`(async () => {
+            const stage = document.querySelector('.war-stage');
+            const toggle = document.querySelector('#perspective');
+            const deadline = performance.now() + 10000;
+            if (document.querySelector('#intel').hidden) document.querySelector('#collapse').click();
+            if (!document.querySelector('#timeline').hidden) document.querySelector('#live').click();
+            while (toggle.disabled && performance.now() < deadline && document.querySelector('#territory').getContext('webgl2')) {
+                await new Promise(requestAnimationFrame);
+            }
+            stage.scrollIntoView({ block: 'center' });
+            await new Promise(requestAnimationFrame);
+            return {
+                webgl: !toggle.disabled,
+                castles: JSON.parse(document.querySelector('#warmap-data').textContent).castles,
+            };
+        })()`);
+        for (const tilted of data.webgl ? [true, false] : [false]) {
+            const rect = await tab.evaluate(`(async () => {
+                const button = document.querySelector('#perspective');
+                if (button.getAttribute('aria-pressed') !== '${tilted}') button.click();
+                await new Promise(requestAnimationFrame);
+                return document.querySelector('.war-stage').getBoundingClientRect().toJSON();
+            })()`);
+            const view = { w: Math.round(rect.width), h: Math.round(rect.height) };
+            lens(view, tilted);
+            Object.assign(view, fit(view));
+            for (const castle of data.castles) {
+                const point = project(view, castle.block_x, castle.block_y, 0, {});
+                for (const type of ['mousePressed', 'mouseReleased']) {
+                    await tab.send('Input.dispatchMouseEvent', {
+                        type, x: rect.x + point.x, y: rect.y + point.y, button: 'left', clickCount: 1,
+                    });
+                }
+                const pin = await tab.evaluate("document.querySelector('#inspect [data-pin]')?.dataset.pin");
+                assert.equal(pin, String(castle.index), `${width}px ${tilted ? '3D' : '2D'} castle #${castle.index}`);
+            }
+        }
         const result = await tab.evaluate(`(async () => {
             const stage = document.querySelector('.war-stage');
             const deadline = performance.now() + 8000;
@@ -506,7 +544,7 @@ async function run() {
                 await new Promise(resolve => setTimeout(resolve, 50));
             }
             await new Promise(requestAnimationFrame);
-            const canvases = [...stage.querySelectorAll('canvas')];
+            const canvases = [...stage.querySelectorAll('canvas:not([hidden])')];
             const tabs = [...document.querySelectorAll('.war-tabs [role=tab]')];
             const labels = [];
             for (const tab of tabs) {
@@ -521,12 +559,12 @@ async function run() {
             while (!message.hidden && message.textContent === 'Loading snapshots…' && performance.now() < deadline) {
                 await new Promise(resolve => setTimeout(resolve, 50));
             }
-            const replay = !document.querySelector('#replay-controls').hidden || message.textContent.startsWith('Recording snapshots');
+            const replay = !document.querySelector('#replay-controls').hidden || document.querySelector('#timeline').hidden;
             const minText = Math.min(...[...document.querySelectorAll('.war *')].filter(el =>
                 el.offsetWidth && el.innerText?.trim()).map(el => parseFloat(getComputedStyle(el).fontSize)));
             const overflow = document.documentElement.scrollWidth - innerWidth;
             document.querySelector('#live').click();
-            while (canvases.some(c => c.height !== stage.clientHeight) && performance.now() < deadline) {
+            while (canvases.some(c => c.height < stage.clientHeight) && performance.now() < deadline) {
                 await new Promise(requestAnimationFrame);
             }
             const bonus = document.querySelector('#targets').innerText.includes('rarity');

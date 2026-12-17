@@ -20,9 +20,9 @@ enum WarmapFaction: string
     public function color(): string
     {
         return match ($this) {
-            self::Ezomyte => '#5da9e9',
-            self::Maraketh => '#e5b54f',
-            self::Karui => '#e0634f',
+            self::Ezomyte => '#3c7ebd',
+            self::Maraketh => '#ffd770',
+            self::Karui => '#95bc36',
         };
     }
 }

@@ -72,14 +72,14 @@
 .war-total { gap: 18px; font-size: 16px; }
 #sieges { color: color-mix(in oklab, var(--sd-danger) 55%, var(--sd-fg)); }
 .war-share { display: flex; block-size: 5px; background: var(--hair); }
-.war-share i { flex-basis: 0; background: color-mix(in oklab, var(--team) 93%, var(--sd-fg)); }
+.war-share i { flex-basis: 0; background: var(--team); }
 
 .war :is(button, [data-standing]) i {
   display: inline-block;
   inline-size: 10px;
   block-size: 10px;
   margin-inline-end: 2px;
-  background: color-mix(in oklab, var(--team) 93%, var(--sd-fg));
+  background: var(--team);
   transform: rotate(45deg);
 }
 .war :is([data-standing=Maraketh], [data-filter=Maraketh]) i { clip-path: polygon(50% 0,100% 100%,50% 74%,0 100%); transform: none; }
@@ -108,6 +108,27 @@
 }
 
 .war-viewport { position: relative; flex: 1; }
+.war-stats b, .war th, .war [data-faction]:not([data-faction=""]) {
+  color: color-mix(in srgb, var(--team) 68%, var(--sd-fg));
+}
+.war [data-filter][style][aria-pressed=true], .war [data-faction][style][aria-pressed=true] {
+  border-color: var(--team);
+  background: color-mix(in srgb, var(--team) 20%, var(--sd-tone-1));
+}
+.war-controls #perspective {
+  gap: 0;
+  padding: 2px;
+  border-color: color-mix(in srgb, #ffd770 38%, var(--sd-tone-2));
+  background: var(--sd-tone-1);
+}
+#perspective span { padding: 6px 9px; color: var(--sd-fg-muted); }
+#perspective[aria-pressed=true] span:last-child, #perspective[aria-pressed=false] span:first-child {
+  color: color-mix(in srgb, #ffd770 55%, var(--sd-fg));
+  background: color-mix(in srgb, #ffd770 18%, var(--sd-tone-1));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffd770 50%, var(--sd-tone-1));
+}
+#perspective:disabled { cursor: default; }
+.war-controls button, #map-status { box-shadow: var(--sd-shadow-2); }
 #timeline, #replay-controls {
   display: flex;
   align-items: center;
@@ -157,7 +178,7 @@
   touch-action: none;
   cursor: grab;
   outline-offset: -3px;
-  background: #0b1017 radial-gradient(circle, #2b353e 0.8px, transparent 1px) center / 22px 22px;
+  background: radial-gradient(ellipse at center, #19202a, #070b10);
 }
 .war-stage:active { cursor: grabbing !important; }
 .war-stage canvas { pointer-events: none; }
@@ -218,7 +239,31 @@
   border-block-end: 3px solid color-mix(in oklab, var(--team) 90%, var(--sd-fg));
   background: linear-gradient(transparent, #070b11f5 90%), var(--banner) center 37% / cover;
 }
-.war-banner h2 { font-size: 26px; margin: 0; color: white; }
+.war-banner h2 {
+  position: relative;
+  isolation: isolate;
+  padding: 13px 17px;
+  font-size: 26px;
+  margin: 0 -9px;
+  color: white;
+  text-shadow: 1px 1px 3px #000;
+}
+.war-banner h2::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--chrome) .43% .71% / 258% 439%;
+}
+.war-banner [data-banner=Maraketh]::before { background-position-y: 31.63%; }
+.war-banner [data-banner=Karui]::before { background-position-y: 62.54%; }
+.war [role=tabpanel] h3::before {
+  content: "";
+  display: block;
+  block-size: 17px;
+  margin-block-end: 10px;
+  background: var(--chrome) .52% 99.42% / 202% 1929%;
+}
 .war-banner p { margin: 2px 0 0; color: color-mix(in oklab, white 90%, var(--sd-fg-muted)); }
 .war-badges { margin-block-end: 14px; }
 .war-badges img { inline-size: 26px; block-size: 26px; object-fit: contain; }

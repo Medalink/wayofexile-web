@@ -65,11 +65,12 @@ export function castleCell(castle, castles) {
             const other = b.from;
             if (other && (other === 'rim' || castle.index < other.index) && Math.hypot(b.x - a.x, b.y - a.y) > 1e-6) {
                 const contested = other !== 'rim' && other.faction !== castle.faction;
-                const color = other === 'rim' ? castle.color : contested ? '#fff1d2' : '#0c151f';
-                borders.push({ a, b, color, width: contested ? 2.8 : 1.15 });
+                const color = other === 'rim' ? castle.color : contested ? '#ff8522' : '#0c151f';
+                borders.push({ a, b, color, width: contested ? 2.8 : 1.15, rival: contested ? other.index : null });
             }
             a = b;
         }
     }
-    return { index: castle.index, fill: castle.fill, parts, borders, nearest: Math.sqrt(nearest) };
+    const reach = Math.max(...parts.flat().map(p => Math.hypot(p.x - castle.x, p.y - castle.y)));
+    return { index: castle.index, fill: castle.fill, parts, borders, nearest: Math.sqrt(nearest), reach };
 }

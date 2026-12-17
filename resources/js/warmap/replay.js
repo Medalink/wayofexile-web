@@ -61,6 +61,7 @@ export function replay(state, initial, load, redraw) {
         if (mode === next) return;
         mode = next;
         state.replaying = mode !== 'live';
+        state.paused = mode === 'paused';
         bar.hidden = !state.replaying;
         toggle.setAttribute('aria-pressed', state.replaying);
         play.textContent = mode === 'playing' || mode === 'intro' ? 'Pause' : 'Play';
@@ -270,7 +271,14 @@ export function replay(state, initial, load, redraw) {
         const running = mode !== 'paused';
         if (running && previous !== null) cursor += Math.min(100, Math.max(0, now - previous)) / 1000 * rate;
         previous = now;
-        if (cursor >= last && running) return close();
+        if (cursor >= last && running) {
+            const tail = !state.reducedMotion && series.frames.at(-1).at === last &&
+                series.events.some(event => event.at + rate * .96 > cursor);
+            if (!tail) return close();
+            load(stateAt(series, cursor, rate), false, true);
+            redraw();
+            return;
+        }
         label();
         url();
         dirty = false;

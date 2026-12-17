@@ -20,6 +20,29 @@ function changes(previous, castles, at) {
     return transitions.sort((a, b) => a.at - b.at);
 }
 
+function transfers(previous, next) {
+    const deltas = new Map(), columns = [];
+    for (const [index, from] of previous) {
+        const to = next.get(index);
+        if (to?.faction === from.faction && to.account === from.account) deltas.set(index, to.commanders - from.commanders);
+    }
+    for (const [index, delta] of deltas) {
+        if (delta >= 0) continue;
+        const from = previous.get(index);
+        let leaving = -delta;
+        for (const other of from.adjacent_castle_indices) {
+            const to = previous.get(other);
+            if (to?.faction !== from.faction || !(deltas.get(other) > 0)) continue;
+            const count = Math.min(leaving, deltas.get(other));
+            columns.push({ from, to, count });
+            deltas.set(other, deltas.get(other) - count);
+            leaving -= count;
+            if (!leaving) break;
+        }
+    }
+    return columns;
+}
+
 function ownership(live, castles, at) {
     const byIndex = new Map(castles.map(c => [c.index, c]));
     const enriched = castles.map(c => {
@@ -44,6 +67,7 @@ export function timeline(live, window) {
             c.faction === undefined && c.block_x === undefined && c.block_y === undefined);
         const cells = sameCells ? previous.cells : buildMap({ ...live, castles }).cells;
         if (previous) {
+            previous.columns = transfers(previous.byIndex, byIndex);
             const gap = changes(previous, castles, at);
             events.push(...gap);
             const early = gap.filter(e => e.at < at);
@@ -53,7 +77,7 @@ export function timeline(live, window) {
                 previous.owners.push(ownership(live, [...current.values()], e.at));
             }
         }
-        previous = { at, castles, byIndex, cells, owners: [] };
+        previous = { at, castles, byIndex, cells, owners: [], columns: [] };
         frames.push(previous);
     }
     return { frames, live, events, feed: window.events };
@@ -112,10 +136,12 @@ export function stateAt({ frames, live, events, feed }, time, rate = 0) {
         events: historical ? feed.filter(e => e.occurred_at <= stamp).slice(0, 40) : live.events,
     }, owners.cells);
     map.time = t;
+    map.columns = left.columns;
+    map.fraction = fraction;
     map.effectDuration = rate > 0 ? rate * 1.6 : 120;
     map.transitions = [];
     for (const change of events) {
-        const offset = t - change.at;
+        const offset = time - change.at;
         if (offset >= -.4 * map.effectDuration && offset < .6 * map.effectDuration) {
             map.transitions.push({ ...change, offset });
         }

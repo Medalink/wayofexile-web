@@ -1,90 +1,39 @@
-import { radius } from './model.js';
+const crowns = ['Blue', 'Yellow', 'Green'];
+const circle = Math.PI * 2;
 
-const shapes = [
-    new Path2D('M0 -10 10 0 0 10 -10 0Z'),
-    new Path2D('M0 -10 9 8 0 4 -9 8Z'),
-    new Path2D('M-5 -9H5L9 -5V5L5 9H-5L-9 5V-5Z'),
-];
-
-function marker(ctx, c, p, r, state) {
+function marker(ctx, site, state, art) {
+    const { castle: c, cx: x, cy: y, r } = site;
     const selected = c === state.selected || c === state.hover || c === state.plan.anchor;
     const highlighted = state.plan.targetSet.has(c) || state.plan.mine.has(c);
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    if (!state.visible.has(c)) ctx.globalAlpha = .2;
-    if (selected || highlighted || c.flags.UnderAttack) {
+    ctx.globalAlpha = site.light;
+    function ring(radius, color, width, fraction = 1) {
         ctx.beginPath();
-        ctx.arc(0, 0, r + Math.min(3, r * .24), 0, Math.PI * 2);
-        ctx.lineWidth = Math.min(4, r * .5);
-        ctx.strokeStyle = '#101820';
-        ctx.stroke();
-        ctx.lineWidth = Math.min(2, r * .3);
-        ctx.strokeStyle = c.flags.UnderAttack ? '#ff4233' : selected ? '#fff' : '#ffe48a';
+        ctx.arc(x, y, radius, -Math.PI / 2, circle * (fraction - .25));
+        ctx.lineWidth = width;
+        ctx.strokeStyle = color;
         ctx.stroke();
     }
-    ctx.scale(r / 10, r / 10);
-    const shape = shapes[c.team];
-    ctx.lineWidth = 4.4;
-    ctx.strokeStyle = '#080e16';
-    ctx.stroke(shape);
-    ctx.fillStyle = '#121922';
-    ctx.fill(shape);
-    ctx.save();
-    ctx.clip(shape);
-    ctx.fillStyle = c.marker;
-    ctx.fillRect(-11, 10 - 22 * c.relative_strength, 22, 22);
-    ctx.restore();
-    ctx.lineWidth = r < 7 ? 2.5 : 1.7;
-    ctx.strokeStyle = c.marker;
-    ctx.stroke(shape);
-    if (r >= 13 && c.relative_strength < .99) {
-        ctx.fillStyle = '#080e16';
-        ctx.fillRect(-10, 11, 20, 3);
-        ctx.fillStyle = c.marker;
-        ctx.fillRect(-9, 11.5, 18 * c.relative_strength, 2);
-    }
-    ctx.restore();
-}
-
-function effects(ctx, map, screen, zoom) {
-    for (const { type, index, offset, to } of map.transitions) {
-        if (type !== 'flipped' && type !== 'siege_started') continue;
-        const progress = offset / map.effectDuration + .4;
-        const cell = map.cells.find(c => c.index === index);
-        const center = screen(map.byIndex.get(index));
-        ctx.save();
-        if (type === 'siege_started') {
-            ctx.strokeStyle = '#ff674e';
-            ctx.lineWidth = 3;
-            ctx.globalAlpha = Math.sin(progress * Math.PI);
-            ctx.beginPath();
-            ctx.arc(center.x, center.y, radius(zoom, cell.nearest) + 20 * progress, 0, 2 * Math.PI);
-            ctx.stroke();
+    ring(r, '#070809', 3.5);
+    ctx.fillStyle = '#0a1018';
+    ctx.fill();
+    if (art.markers) {
+        function icon(name, px, py, size) {
+            const rect = art.rects[name];
+            ctx.drawImage(art.markers, rect[0], rect[1], rect[2], rect[3], px-size/2, py-size/2, size, size);
         }
-        if (type === 'flipped') {
-            const shape = new Path2D();
-            let left = Infinity, right = -Infinity;
-            for (const polygon of cell.parts) {
-                const start = screen(polygon[0]);
-                shape.moveTo(start.x, start.y);
-                for (const point of polygon) {
-                    const { x, y } = screen(point);
-                    shape.lineTo(x, y);
-                    left = Math.min(left, x);
-                    right = Math.max(right, x);
-                }
-                shape.closePath();
-            }
-            ctx.clip(shape);
-            const width = (right - left) * progress;
-            ctx.fillStyle = map.data.stats.factions[to.faction].color;
-            ctx.globalAlpha = .85;
-            ctx.fillRect(left, 0, width, ctx.canvas.height);
-            ctx.fillStyle = '#fff1d2';
-            ctx.fillRect(left + width - 2, 0, 3, ctx.canvas.height);
-        }
-        ctx.restore();
+        icon('crown' + crowns[c.team], x, y, r * 1.78);
+        icon('frameAdvanced', x, y, r * 2.75);
+        if (c.flags.UnderAttack) icon('attack' + crowns[c.team], x + r * 1.1, y - r * .8, r * 1.8);
+        if (c.flags.Bloodmoon) icon('bloodmoon', x - r, y - r, Math.max(13, r));
+        if (c.flags.Templars) icon('templars', x + r, y + r, Math.max(13, r));
     }
+    if (selected || highlighted || c.flags.UnderAttack) {
+        ring(r + 3, '#0b0b0e', 4);
+        ring(r + 3, c.flags.UnderAttack ? '#ff5330' : selected ? '#fff6da' : '#ffd770', 2);
+    }
+    ring(r, '#15121a', Math.max(2.4, r * .13));
+    ring(r, c.color, Math.max(1.6, r * .095), c.relative_strength);
+    ctx.globalAlpha = 1;
 }
 
 function connections(ctx, state, screen) {
@@ -110,7 +59,7 @@ function connections(ctx, state, screen) {
     }
     ctx.setLineDash(route ? [9, 5] : [2, 4]);
     ctx.lineWidth = route ? 4 : 1.35;
-    ctx.strokeStyle = route ? '#ffca56' : '#ffefbe';
+    ctx.strokeStyle = route ? state.map.data.stats.factions[state.faction].color : '#ffefbe';
     ctx.stroke();
     ctx.restore();
 }
@@ -135,41 +84,46 @@ function tooltip(ctx, c, p, w, h) {
     rows.forEach((t, i) => ctx.fillText(t, x + 14, y + 21 + i * 22, width - 28));
 }
 
-export function overlay(canvas, redraw) {
-    const ctx = canvas.getContext('2d');
-    const icons = new Map();
-    for (const name of ['Bloodmoon', 'Templars']) {
-        const image = new Image();
-        image.onload = redraw;
-        image.src = `/art/warmap/icon-${name.toLowerCase()}.webp`;
-        icons.set(name, image);
+function frame(ctx, art, w, h) {
+    function slice(name, x, y, width, height, mirror = false) {
+        const rect = art.frame[name];
+        if (mirror) {
+            ctx.save();
+            ctx.translate(0, h);
+            ctx.scale(1, -1);
+        }
+        ctx.drawImage(art.chrome, rect[0], rect[1], rect[2], rect[3], x, y, width, height);
+        if (mirror) ctx.restore();
     }
-    return (state, { w, h, zoom, dpr }, screen) => {
+    slice('frameLeft', 0, 24, 9, h - 48);
+    slice('frameRight', w - 9, 24, 9, h - 48);
+    slice('frameBottom', 24, h - 9, w - 48, 9);
+    slice('frameBottom', 24, h - 9, w - 48, 9, true);
+    for (const mirror of [true, false]) {
+        slice('frameBottomLeft', 0, h - 24, 24, 24, mirror);
+        slice('frameBottomRight', w - 24, h - 24, 24, 24, mirror);
+    }
+}
+
+export function overlay(canvas, art) {
+    const ctx = canvas.getContext('2d');
+    return (state, { w, h, dpr }, screen, flat) => {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.clearRect(0, 0, w, h);
         ctx.font = '600 14px system-ui';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = ctx.lineCap = 'round';
-        if (!state.reducedMotion) effects(ctx, state.map, screen, zoom);
-        connections(ctx, state, screen);
+        if (flat) connections(ctx, state, screen);
         const occupied = [];
-        for (const { index, nearest } of state.map.cells) {
-            const c = state.map.byIndex.get(index);
-            const p = screen(c);
-            if (p.x < -40 || p.y < -40 || p.x > w + 40 || p.y > h + 40) continue;
-            const r = radius(zoom, nearest);
-            marker(ctx, c, p, r, state);
-            occupied.push({ x: p.x, y: p.y, width: 2 * r + 10, height: 2 * r + 14 });
-            if (!state.visible.has(c) || nearest * zoom < 65) continue;
-            for (const [name, image] of icons) {
-                if (!c.flags[name] || !image.naturalWidth) continue;
-                ctx.drawImage(image, p.x + (name === 'Templars' ? -r : r) - 10, p.y - r - 10, 20, 20);
-            }
+        for (const site of state.sites) {
+            if (site.cx < -60 || site.cy < -60 || site.cx > w + 60 || site.cy > h + 60) continue;
+            marker(ctx, site, state, art);
+            if (state.route || state.plan.anchor) occupied.push({ x: site.cx, y: site.cy, width: 2 * site.r + 8, height: 2 * site.r + 8 });
         }
         function label(c, text, awayFrom) {
             const p = screen(c);
             const width = ctx.measureText(text).width + 8;
-            const offset = (radius(zoom) + 23) * (awayFrom?.y > c.y ? 1 : -1);
+            const offset = (Math.min(35, screen(c).scale * .3) + 23) * (awayFrom?.y > c.y ? 1 : -1);
             for (const y of [p.y + offset, p.y - offset]) {
                 if (p.x < width / 2 || p.x > w - width / 2 || y < 12 || y > h - 12) continue;
                 if (occupied.some(b => Math.abs(b.x - p.x) * 2 < b.width + width && Math.abs(b.y - y) * 2 < b.height + 22)) continue;
@@ -189,6 +143,7 @@ export function overlay(canvas, redraw) {
             route.points.slice(1, -1).forEach((c, i) => label(c, 'Hop ' + (i + 1)));
         }
         if (plan.anchor && plan.anchor !== route?.launchCastle) label(plan.anchor, 'Start #' + plan.anchor.index);
+        if (art.chrome) frame(ctx, art, w, h);
         if (hover) tooltip(ctx, hover, screen(hover), w, h);
     };
 }

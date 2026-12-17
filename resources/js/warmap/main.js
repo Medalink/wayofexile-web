@@ -2,7 +2,8 @@ import { matches } from './model.js';
 import { replay } from './replay.js';
 import { planner } from './planner.js';
 import { camera } from './camera.js';
-import { rendererGL } from './renderer-gl.js';
+import { layout } from './scene.js';
+import { rendererGL, image } from './renderer-gl.js';
 import { renderer2D } from './renderer-2d.js';
 import { overlay } from './overlay.js';
 import { freshness, panels, showTab, standings } from './hud.js';
@@ -10,39 +11,94 @@ import { freshness, panels, showTab, standings } from './hud.js';
 const $ = selector => document.querySelector(selector);
 const stage = $('.war-stage');
 
-function renderer(redraw) {
-    const canvas = $('#territory');
-    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: false });
-    if (!gl) return renderer2D(canvas);
-    let draw;
-    function fallback() {
-        const replacement = canvas.cloneNode();
-        canvas.replaceWith(replacement);
-        draw = renderer2D(replacement);
+function renderer(cam, redraw) {
+    const canvas = $('#territory'), flat = $('#flat'), toggle = $('#perspective');
+    const art = {}, labels = overlay($('#labels'), art), fallback = renderer2D(flat, art);
+    let draw, enabled = true, version = 0;
+    try { enabled = localStorage.getItem('warmap-view') !== '2D'; } catch {}
+    function switchView() {
+        const tilted = !!draw && enabled;
+        toggle.setAttribute('aria-pressed', tilted);
+        toggle.disabled = !draw;
+        flat.hidden = !!draw;
+        canvas.hidden = !draw;
+        cam.perspective(tilted);
+    }
+    toggle.onclick = () => {
+        enabled = !enabled;
+        switchView();
+        try { localStorage.setItem('warmap-view', enabled ? '3D' : '2D'); } catch {}
+    };
+    const manifest = fetch('/art/warmap/manifest.json').then(r => r.json());
+    Promise.all([manifest, image('markers.webp')]).then(([data, markers]) => {
+        art.rects = data.files['markers.webp'].rects;
+        art.markers = markers;
         redraw();
+    }).catch(() => {});
+    Promise.all([manifest, image('chrome.webp')]).then(([data, chrome]) => {
+        art.chrome = chrome;
+        art.frame = data.files['chrome.webp'].rects;
+        redraw();
+    }).catch(() => {});
+    function loadSprites() {
+        if (art.sprites) return;
+        art.sprites = [];
+        ['ezomyte', 'maraketh', 'karui'].forEach(async (name, i) => {
+            try {
+                art.sprites[i] = await image(name + '-512.webp');
+                redraw();
+            } catch {}
+        });
     }
-    try {
-        draw = rendererGL(gl);
-        canvas.addEventListener('webglcontextlost', fallback, { once: true });
-    } catch (error) {
-        console.warn('Using Canvas2D for the War Map', error);
-        fallback();
+    async function load() {
+        const token = ++version;
+        try {
+            const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+            if (gl) {
+                const scene = await rendererGL(gl, await manifest, redraw);
+                if (token !== version || gl.isContextLost()) return;
+                draw = scene;
+                switchView();
+                return;
+            }
+        } catch (error) {
+            console.warn('Using Canvas2D for the War Map', error);
+        }
+        loadSprites();
     }
-    return (...args) => draw(...args);
+    canvas.addEventListener('webglcontextlost', event => {
+        event.preventDefault();
+        version++;
+        draw = null;
+        loadSprites();
+        switchView();
+    });
+    canvas.addEventListener('webglcontextrestored', load);
+    load();
+    return (state, view, time, changed) => {
+        if (changed) layout(state, view);
+        if (draw) draw(state, view, state.reducedMotion ? 0 : state.paused ? state.map.time % 600 : time / 1000, changed);
+        else if (changed) fallback(state, view);
+        if (changed) labels(state, view, cam.screen, !draw);
+        return draw && !state.reducedMotion && !state.paused;
+    };
 }
 
 function start(initial) {
     const state = {
         map: null, faction: '', account: '', anchorIndex: null, filters: new Set(),
-        selected: null, hover: null,
+        selected: null, hover: null, sites: [],
     };
-    let frame, inView = true;
+    let frame, inView = true, dirty = true;
     function redraw() {
+        dirty = true;
+        schedule();
+    }
+    function schedule() {
         if (!frame && inView && !document.hidden) frame = requestAnimationFrame(render);
     }
-    const draw = renderer(redraw);
-    const labels = overlay($('#labels'), redraw);
     const cam = camera(stage, state, redraw, point => select(point, false));
+    const draw = renderer(cam, redraw);
     new IntersectionObserver(([entry]) => {
         inView = entry.isIntersecting;
         if (!inView) timeline.suspend();
@@ -52,19 +108,22 @@ function start(initial) {
     function render(time) {
         frame = null;
         if (!inView || document.hidden) return;
+        const before = state.map;
         timeline.step(time);
         const moving = cam.step(time);
         const v = cam.view;
         if (!v.w || !v.h) return;
-        for (const canvas of stage.children) {
-            const width = Math.round(v.w * v.dpr), height = Math.round(v.h * v.dpr);
+        if (dirty) for (const canvas of stage.children) {
+            const scale = canvas.id === 'territory' ? v.samples : v.dpr;
+            const width = Math.round(v.w * scale), height = Math.round(v.h * scale);
             if (canvas.width !== width || canvas.height !== height) {
                 canvas.width = width;
                 canvas.height = height;
             }
         }
-        draw(state.map, v);
-        labels(state, v, cam.screen);
+        const changed = dirty || state.map !== before;
+        dirty = false;
+        if (draw(state, v, time, changed)) schedule();
         if (moving) redraw();
     }
 
@@ -105,6 +164,7 @@ function start(initial) {
         update(rendering);
         if (reset) cam.fitBounds(null, true);
     }
+    if (matchMedia('(min-width: 961px)').matches) expand(false);
     const timeline = replay(state, initial, load, redraw);
     document.addEventListener('visibilitychange', () => {
         timeline.suspend();
@@ -189,7 +249,10 @@ function start(initial) {
         if (e.key === 'Enter' && state.visible.size) select([...state.visible][0], true);
     };
     $('#refresh').onclick = () => refresh(state.map.data.league.slug);
-    $('#collapse').onclick = () => expand($('#intel').hidden);
+    $('#collapse').onclick = () => {
+        expand($('#intel').hidden);
+        panels(state);
+    };
     $('#fit').onclick = () => cam.fitBounds();
     $('#zoom-in').onclick = () => cam.zoom(1.5);
     $('#zoom-out').onclick = () => cam.zoom(1 / 1.5);

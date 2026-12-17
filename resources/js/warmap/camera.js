@@ -1,16 +1,14 @@
-import { outerRadius } from './cells.js';
-import { radius } from './model.js';
+import { fit, lens, project, offset } from './projection.js';
 
 export function camera(stage, state, redraw, select) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const view = { x: 0, y: 0, zoom: 1, w: 0, h: 0 };
+    const view = { x: 0, y: 0, zoom: 1, w: 0, h: 0, sin: 1, cos: 0, perspective: 0 };
     let destination, last, fitted = true;
     function screen(p) {
-        return { x: view.w / 2 + (p.x - view.x) * view.zoom, y: view.h / 2 - (p.y - view.y) * view.zoom };
+        return project(view, p.x, p.y, 0, {});
     }
-    const offset = (p, z) => ({ x: (p.x - view.w / 2) / z, y: (view.h / 2 - p.y) / z });
     function world(p) {
-        const q = offset(p, view.zoom);
+        const q = offset(view, p, view.zoom);
         return { x: view.x + q.x, y: view.y + q.y };
     }
     const limit = z => Math.max(Math.min(view.w / 80, view.h / 80), Math.min(320, z));
@@ -26,17 +24,14 @@ export function camera(stage, state, redraw, select) {
         redraw();
     }
     function fitBounds(points, instant = false) {
-        if (!points) {
-            const top = 23, bottom = 67;
-            const zoom = Math.min((view.w - 30) / (2 * outerRadius), (view.h - top - bottom) / outerRadius);
-            focusWorld(0, outerRadius / 2 + (top - bottom) / (2 * zoom), zoom, instant);
-            fitted = true;
-            return;
-        }
-        const xs = points.map(p => p.x), ys = points.map(p => p.y);
-        const left = Math.min(...xs), right = Math.max(...xs), top = Math.max(...ys), bottom = Math.min(...ys);
-        const z = Math.min((view.w - 140) / (right - left), (view.h - 140) / (top - bottom));
-        focusWorld((left + right) / 2, (top + bottom) / 2, Math.min(90, z), instant);
+        const { x, y, zoom } = fit(view, points);
+        focusWorld(x, y, zoom, instant);
+        fitted = !points;
+    }
+    function perspective(enabled) {
+        lens(view, enabled);
+        if (fitted) fitBounds(null, true);
+        redraw();
     }
     function step(time) {
         if (!destination) return false;
@@ -54,6 +49,8 @@ export function camera(stage, state, redraw, select) {
         view.w = stage.clientWidth;
         view.h = stage.clientHeight;
         view.dpr = Math.min(2, devicePixelRatio);
+        view.samples = Math.max(1, Math.min(2, Math.sqrt(3000000 / (view.w * view.h))));
+        lens(view, !!view.cos);
         if (fitted && view.w && view.h) fitBounds(null, true);
         redraw();
     };
@@ -67,7 +64,19 @@ export function camera(stage, state, redraw, select) {
         const rect = stage.getBoundingClientRect();
         return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
-    const hit = p => state.map.hit(world(p), Math.max(13, radius(view.zoom) + 4) / view.zoom);
+    function hit(p) {
+        let best = Infinity, result = null;
+        for (const site of state.sites) {
+            const base = Math.hypot(p.x - site.x, p.y - site.y);
+            const crown = Math.hypot(p.x - site.cx, p.y - site.cy);
+            const score = Math.min(base, crown);
+            if (score < best && (base <= Math.max(12, site.d * .55) || crown <= Math.max(10, site.r))) {
+                best = score;
+                result = site.castle;
+            }
+        }
+        return result;
+    }
     const midpoint = () => {
         const [a, b = a] = pointers.values();
         return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
@@ -75,7 +84,7 @@ export function camera(stage, state, redraw, select) {
     function move(from, to, factor, instant) {
         const fixed = world(from);
         const z = limit(view.zoom * factor);
-        const q = offset(to, z);
+        const q = offset(view, to, z);
         focusWorld(fixed.x - q.x, fixed.y - q.y, z, instant);
     }
     stage.addEventListener('pointerdown', e => {
@@ -124,5 +133,5 @@ export function camera(stage, state, redraw, select) {
         else return;
         e.preventDefault();
     });
-    return { view, screen, step, fitBounds, focusWorld, zoom };
+    return { view, screen, step, perspective, fitBounds, focusWorld, zoom };
 }

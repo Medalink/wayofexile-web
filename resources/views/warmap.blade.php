@@ -7,7 +7,7 @@
 @endsection
 
 @section('content')
-<section class="war" aria-labelledby="war-title">
+<section class="war" aria-labelledby="war-title" style="--chrome:url(/art/warmap/chrome.webp)">
     <header class="war-header">
         <h1 id="war-title">Conquerors of Wraeclast <span>War Map</span></h1>
         <nav class="war-switch" aria-label="League">
@@ -53,11 +53,13 @@
         <div class="war-map">
             <div class="war-viewport">
                 <div class="war-stage" tabindex="0" role="region" aria-label="War Map. Arrow keys pan, plus and minus zoom, zero fits the map, Escape clears selection.">
-                    <canvas id="territory" aria-hidden="true"></canvas>
+                    <canvas id="flat" aria-hidden="true"></canvas>
+                    <canvas id="territory" hidden aria-hidden="true"></canvas>
                     <canvas id="labels" aria-hidden="true"></canvas>
                 </div>
                 <output id="map-status"></output>
                 <div class="war-controls">
+                    <button id="perspective" aria-label="3D view" aria-pressed="false" disabled><span>2D</span><span>3D</span></button>
                     <button id="zoom-in" aria-label="Zoom in">+</button>
                     <button id="zoom-out" aria-label="Zoom out">−</button>
                     <button id="fit">Fit</button>
@@ -94,7 +96,7 @@
                 <div class="war-switch" role="group" aria-label="Your faction">
                     <button data-faction="" aria-pressed="true">None</button>
                     @foreach($warmap->stats['factions'] as $name => $standing)
-                        <button data-faction="{{ $name }}" aria-pressed="false">{{ $name }}</button>
+                        <button style="--team: {{ $standing['color'] }}" data-faction="{{ $name }}" aria-pressed="false">{{ $name }}</button>
                     @endforeach
                 </div>
                 <label for="my-account">Your account tag</label>

@@ -18,8 +18,8 @@ function castleRow(c, note = '') {
 
 function events(map, selected) {
     const rows = map.data.events.filter(e => !selected || e.castle_index === selected.index);
-    return rows.map(e => `<button class="war-row" data-castle="${e.castle_index}" ${map.byIndex.has(e.castle_index) ? '' : 'disabled'}>
-        <span><b>#${e.castle_index} ${escape(e.event_type.replaceAll('_', ' '))}</b> · ${escape(e.to_faction)}</span>
+    return rows.map(e => `<button class="war-row" style="--team:${map.data.stats.factions[e.to_faction].color}" data-castle="${e.castle_index}" ${map.byIndex.has(e.castle_index) ? '' : 'disabled'}>
+        <span><i></i><b>#${e.castle_index} ${escape(e.event_type.replaceAll('_', ' '))}</b> · ${escape(e.to_faction)}</span>
         <span>${escape(e.to_account)} · ${date(e.occurred_at)}</span></button>`).join('')
         || '<p class="muted">No recent events recorded.</p>';
 }
@@ -49,7 +49,7 @@ function inspect(state) {
     const badges = flags.filter(([flag]) => c.flags[flag]).map(([, icon, name]) =>
         `<span><img src="/art/warmap/icon-${icon}.webp" alt="">${name}</span>`).join('');
     return `<div class="war-banner" style="--banner:url(/art/warmap/banner-${c.faction.toLowerCase()}.webp);--team:${team.color}">
-        <h2>${c.faction} #${c.index}</h2>
+        <h2 data-banner="${c.faction}">${c.faction} #${c.index}</h2>
         <p>${team.stronghold} · (${c.x}, ${c.y})</p></div>
         <div class="war-badges">${badges}</div>
         <div class="war-strength"><b>${percent(c)} strength</b><span>${num(c.commanders)} commanders</span></div>
@@ -89,7 +89,7 @@ function feed(map) {
         ${names.map(name => `<td>${sample.counts[name]}</td>`).join('')}</tr>`);
     const momentum = map.data.historical ? '' : `<h2>Territory momentum · 24h</h2>
         ${!delta ? '<p class="muted">Collecting 24 hours of history.</p>' : ''}
-        ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th>${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`;
+        ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th style="--team:${stats.factions[n].color}">${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`;
     return `${momentum}<h3>Top Castle Lords</h3>
         ${stats.topAccounts.map(a => `<div class="war-lord">${owner(a.account)}<span>${a.castles} held · ${num(a.commanders)} commanders</span></div>`).join('') || '<p>No castles held.</p>'}
         <h3>Recent events</h3>${events(map)}`;
@@ -132,9 +132,11 @@ function content(panel, html) {
 }
 
 export function panels(state) {
-    if (!$('#inspect').hidden) content($('#inspect'), inspect(state));
-    if (!$('#attack').hidden) content($('#targets'), targets(state));
-    if (!$('#feed').hidden) content($('#feed'), feed(state.map));
+    if (!$('#intel').hidden) {
+        if (!$('#inspect').hidden) content($('#inspect'), inspect(state));
+        if (!$('#attack').hidden) content($('#targets'), targets(state));
+        if (!$('#feed').hidden) content($('#feed'), feed(state.map));
+    }
     for (const button of document.querySelectorAll('[data-faction]')) {
         const active = String(button.dataset.faction === state.faction);
         if (button.getAttribute('aria-pressed') !== active) button.setAttribute('aria-pressed', active);

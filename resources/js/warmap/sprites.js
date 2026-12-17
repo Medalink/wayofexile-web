@@ -1,0 +1,110 @@
+import { attributes, bind, program } from './gpu.js';
+
+const vertex = `
+layout(location=0) in vec4 box;
+layout(location=1) in vec4 tint;
+layout(location=2) in vec2 pose;
+uniform vec4 lens;
+uniform vec2 grid;
+uniform sampler2D sheet;
+out vec2 uv;
+flat out vec2 cell;
+flat out float lod;
+out vec4 color;
+void main(){
+    uv = vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
+    vec2 p = (uv-.5)*box.zw;
+    float c = cos(pose.y), s = sin(pose.y);
+    p = box.xy + mat2(c,s,-s,c)*p;
+    gl_Position = vec4(p/ lens.xy * vec2(2.,-2.) + vec2(-1.,1.), 0., 1.);
+    cell = vec2(mod(pose.x,grid.x),floor(pose.x/grid.x));
+    vec2 texels = vec2(textureSize(sheet, 0)) / grid;
+    lod = clamp(log2(max(texels.x / box.z, texels.y / box.w)), 0., 4.);
+    color = tint;
+}`;
+
+const fragment = `
+uniform sampler2D sheet;
+uniform vec2 grid;
+uniform int mode;
+in vec2 uv;
+flat in vec2 cell;
+flat in float lod;
+in vec4 color;
+out vec4 frag;
+void main(){
+    vec2 delta = uv * 2. - 1.;
+    vec2 inset = exp2(ceil(lod)) * .5 * grid / vec2(textureSize(sheet, 0));
+    vec4 c = textureLod(sheet,(cell+clamp(uv,inset,1.-inset))/grid,lod);
+    if(mode==1)c = vec4(1.,1.,1.,exp(-5.*dot(delta,delta)));
+    if(mode==2)c = vec4(c.r*2.6,c.r*c.r*1.75,pow(c.r,4.)*.7,1.);
+    if(mode==3)c = vec4(1.,1.,1.,max(c.r,c.b));
+    if(mode==4)c = vec4(1.);
+    if(mode==2 || mode==5) c.a *= 1.-smoothstep(.6,1.,max(abs(delta.x),abs(delta.y)));
+    frag = c*color;
+}`;
+
+export function sprites(gl, manifest) {
+    const use = program(gl, vertex, fragment);
+    const buffer = gl.createBuffer();
+    let bytes = 0, capacity = 0;
+    const sheets = {};
+    const white = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, white);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+
+    function batch(key, limit, mode = 0) {
+        const file = manifest.files[key + '.webp'];
+        const data = new Float32Array(limit * 10);
+        const offset = bytes;
+        bytes += data.byteLength;
+        const vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        attributes(gl, 0, [4, 4, 2], true, offset);
+        gl.bindVertexArray(null);
+        let count = 0;
+        function add(x, y, w, h, r, g, b, alpha, phase = 0, angle = 0) {
+            if (alpha <= 0 || count === limit) return;
+            const i = count++ * 10;
+            data[i] = x;
+            data[i + 1] = y;
+            data[i + 2] = w;
+            data[i + 3] = h;
+            data[i + 4] = r;
+            data[i + 5] = g;
+            data[i + 6] = b;
+            data[i + 7] = alpha;
+            data[i + 8] = file ? Math.floor((phase - Math.floor(phase)) * file.frames) : 0;
+            data[i + 9] = angle;
+        }
+        add.draw = view => {
+            if (!count) return;
+            const tex = file ? sheets[key] : white;
+            if (tex) {
+                const u = use(view);
+                bind(gl, u.sheet, 0, tex);
+                gl.uniform1i(u.mode, mode);
+                gl.uniform2f(u.grid, file?.grid[0] ?? 1, file?.grid[1] ?? 1);
+                gl.blendFunc(gl.SRC_ALPHA, file?.blend === 'additive' || mode === 1 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+                gl.bindVertexArray(vao);
+                gl.bufferSubData(gl.ARRAY_BUFFER, offset, data, 0, count * 10);
+                gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+            }
+            count = 0;
+        };
+        return add;
+    }
+    function draw(view, batches) {
+        gl.enable(gl.BLEND);
+        gl.disable(gl.DEPTH_TEST);
+        gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+        if (capacity !== bytes) {
+            gl.bufferData(gl.ARRAY_BUFFER, bytes, gl.STREAM_DRAW);
+            capacity = bytes;
+        }
+        for (const batch of batches) batch.draw(view);
+        gl.bindVertexArray(null);
+    }
+    return { sheets, batch, draw };
+}
