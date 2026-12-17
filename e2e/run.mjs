@@ -6,6 +6,83 @@ import { buildMap } from '../resources/js/warmap/model.js';
 import { layout } from '../resources/js/warmap/scene.js';
 import { Browser, browserCommand } from './cdp.mjs';
 
+function watchWarMapFrames() {
+    const gl = WebGL2RenderingContext.prototype;
+    const ctx = CanvasRenderingContext2D.prototype;
+    const uniforms = new Map(), view = {}, labels = [];
+    const frames = window.warFrames = [];
+    const pixel = new Uint8Array(4);
+    const location = gl.getUniformLocation;
+    gl.getUniformLocation = function (program, name) {
+        const key = location.call(this, program, name);
+        uniforms.set(key, name);
+        return key;
+    };
+    for (const method of ['uniform1f', 'uniform4f']) {
+        const send = gl[method];
+        gl[method] = function (key, ...values) {
+            view[uniforms.get(key)] = values;
+            return send.call(this, key, ...values);
+        };
+    }
+    let flags, castles, clear;
+    const flagCapacity = 100, spriteStride = 11;
+    const upload = gl.bufferSubData;
+    gl.bufferSubData = function (target, offset, data, start, length) {
+        if (this.canvas.id === 'territory' && data.length === flagCapacity * spriteStride && length) {
+            castles ??= JSON.parse(document.querySelector('#warmap-data').textContent).castles;
+            flags = {};
+            for (let i = 0; i < length; i += spriteStride) {
+                const width = data[i + 2];
+                flags['#' + castles[i / spriteStride].index] = [data[i], data[i + 1] - width * .18, width / 2];
+            }
+        }
+        return upload.apply(this, arguments);
+    };
+    const erase = ctx.clearRect, text = ctx.fillText;
+    ctx.clearRect = function (x, y, w, h) {
+        if (this.canvas.id === 'labels') {
+            const { a, d } = this.getTransform();
+            clear = [this.canvas.width - w * a, this.canvas.height - h * d];
+            labels.length = 0;
+        }
+        return erase.apply(this, arguments);
+    };
+    ctx.fillText = function (name, x, y) {
+        if (this.canvas.id === 'labels' && (name === 'Base Camp' || name.startsWith('#'))) {
+            const point = this.getTransform().transformPoint({ x: name === 'Base Camp' ? x + 37 : x, y });
+            labels.push([name, point.x / this.canvas.width, point.y / this.canvas.height]);
+        }
+        return text.apply(this, arguments);
+    };
+    function sample() {
+        requestAnimationFrame(sample);
+        if (!flags) return;
+        const [x, y, zoom, perspective] = view.camera;
+        const [w, h, sin, cos] = view.lens;
+        const scale = zoom / (1 - y * cos * perspective);
+        const camp = [w / 2 - x * scale, h / 2 + y * sin * view.stretch[0] * scale];
+        const errors = labels.map(([name, px, py]) => {
+            const distance = (cx, cy) => Math.hypot(px * w - cx, py * h - cy);
+            if (name === 'Base Camp') return distance(...camp);
+            const [cx, cy, r] = flags[name];
+            return Math.min(distance(cx, cy - r * .77 - 13), distance(cx - r - 22, cy), distance(cx + r + 22, cy));
+        });
+        const density = document.querySelector('#labels').width / w;
+        const playing = document.querySelector('#play').textContent === 'Pause';
+        frames.push({ density, playing, camp, clear, names: labels.map(([name]) => name), error: Math.max(...errors) });
+        flags = null;
+        if (density === 2) {
+            const slowFrameMs = 25;
+            const until = performance.now() + slowFrameMs;
+            const scene = document.querySelector('#territory').getContext('webgl2');
+            scene.readPixels(0, 0, 1, 1, scene.RGBA, scene.UNSIGNED_BYTE, pixel);
+            while (performance.now() < until) {}
+        }
+    }
+    requestAnimationFrame(sample);
+}
+
 function parseArgs(argv) {
     const opts = {
         url: process.env.E2E_URL ?? '',
@@ -795,6 +872,49 @@ async function run() {
         assert.equal(page.text, LONG_NAME);
         assert.ok(page.right <= page.view && page.scroll <= 1, 'long character name is clipped');
     };
+
+    await check('War Map labels follow the scene through a slow intro and an eased strength list toggle', async () => {
+        const browser = await Browser.start(browserCommand(opts.browser));
+        try {
+            const tab = await browser.open('about:blank');
+            await tab.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+            await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: '(' + watchWarMapFrames + ')()' });
+            await tab.navigate(base + '/warmap');
+            const start = performance.now();
+            while (performance.now() - start < 20000) {
+                if (await tab.evaluate('new Promise(requestAnimationFrame).then(() => warFrames.at(-1)?.density < 2)')) break;
+            }
+            const elapsed = Math.round(performance.now() - start);
+            const { frames, toggle } = await tab.evaluate(`(async () => {
+                const toggle = warFrames.length, start = performance.now();
+                document.querySelector('#leaders').open = false;
+                while (performance.now() - start < 5000) {
+                    await new Promise(requestAnimationFrame);
+                    if (warFrames.length >= toggle + 5 && performance.now() - start >= 750) break;
+                }
+                return { frames: warFrames, toggle };
+            })()`);
+            assert.deepEqual(tab.problems, []);
+            assert.equal(frames[0]?.density, 2);
+            const intro = frames.slice(0, toggle);
+            assert.ok(intro.some(frame => frame.playing), 'Intro never played');
+            const densities = [...new Set(intro.map(frame => frame.density))].join(',');
+            assert.ok(frames[toggle - 1].density < 2,
+                `Slow intro never reduced pixel density (${toggle} frames, ${elapsed}ms, densities ${densities})`);
+            assert.ok(frames.length >= toggle + 5, 'Missing strength list frames');
+            assert.ok(new Set(frames.slice(toggle - 1).map(f => f.camp[1])).size > 2, 'Fit did not ease');
+            for (const [i, frame] of frames.entries()) {
+                const detail = 'War Map frame ' + i + ' ' + JSON.stringify(frame);
+                assert.ok(frame.error <= 1.5, detail);
+                assert.ok(frame.clear.every(uncovered => uncovered <= .5), detail);
+                assert.ok(frame.names.includes('Base Camp') && frame.names.length > 1, detail);
+                assert.equal(new Set(frame.names).size, frame.names.length, detail);
+            }
+            await tab.close();
+        } finally {
+            browser.stopNow();
+        }
+    });
 
     await check('War Map opens a paused UTC link, tracks a drag and clears time on Back to Live', async () => {
         const { status, json: replay } = await apiReq(base, '/api/v1/public/warmap/replay?league=sc&window=0');

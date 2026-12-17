@@ -78,8 +78,11 @@ function renderer(cam, redraw) {
     });
     canvas.addEventListener('webglcontextrestored', load);
     load();
-    let ambience = 0, lastTime;
-    return (state, view, time, changed) => {
+    let ambience = 0, lastTime, ready = false;
+    function prepare(time) {
+        if (cam.measure(time, ready)) fallbackView();
+    }
+    function render(state, view, time, changed) {
         if (changed) {
             layout(state, view);
             const compact = view.w <= 720;
@@ -90,13 +93,12 @@ function renderer(cam, redraw) {
         if (!state.paused) ambience += (time - (lastTime ?? time)) / 1000;
         else if (!state.frozen) ambience = state.map.time % 600;
         lastTime = state.paused ? null : time;
-        if (draw) {
-            const ready = draw(state, view, state.reducedMotion ? 0 : ambience, changed);
-            if (cam.measure(time, ready)) fallbackView();
-        } else if (changed) fallback(state, view);
+        ready = draw?.(state, view, state.reducedMotion ? 0 : ambience, changed);
+        if (!draw && changed) fallback(state, view);
         if (changed) labels(state, view, cam.screen, !draw);
         return draw && state.sites.length && !state.reducedMotion && !state.paused;
-    };
+    }
+    return { prepare, render };
 }
 
 function start(initial) {
@@ -135,7 +137,7 @@ function start(initial) {
     for (const row of document.querySelectorAll('.top, .war-header, .war-stats, .war-tools')) header.observe(row);
     document.fonts.addEventListener('loadingdone', measureHeader);
     const cam = camera(stage, state, redraw, point => select(point, false));
-    const draw = renderer(cam, redraw);
+    const scene = renderer(cam, redraw);
     new IntersectionObserver(([entry]) => {
         inView = entry.isIntersecting;
         if (!inView) timeline.suspend();
@@ -147,6 +149,7 @@ function start(initial) {
         if (!inView || document.hidden) return;
         const before = state.map;
         timeline.step(time);
+        scene.prepare(time);
         const moving = cam.step(time);
         const v = cam.view;
         if (!v.w || !v.h) return;
@@ -160,7 +163,7 @@ function start(initial) {
         }
         const changed = dirty || state.map !== before;
         dirty = false;
-        if (draw(state, v, time, changed)) schedule();
+        if (scene.render(state, v, time, changed)) schedule();
         if (moving) redraw();
     }
 

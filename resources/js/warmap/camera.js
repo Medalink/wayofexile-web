@@ -69,6 +69,11 @@ export function camera(stage, state, redraw, select) {
     const footer = stage.parentElement.querySelector('.war-footer');
     const leaders = summary.querySelector('#leaders');
     let listOpen = leaders.open;
+    function sampling() {
+        const cap = 2 - .5 * view.quality;
+        view.dpr = Math.min(cap, devicePixelRatio);
+        view.samples = Math.max(1, Math.min(cap, Math.sqrt(3000000 / (view.w * view.h))));
+    }
     const resize = () => {
         const rect = stage.getBoundingClientRect();
         const listChanged = view.top > 0 && listOpen !== leaders.open;
@@ -77,9 +82,7 @@ export function camera(stage, state, redraw, select) {
         view.bottom = rect.bottom - footer.getBoundingClientRect().top;
         view.w = stage.clientWidth;
         view.h = stage.clientHeight;
-        const cap = 2 - .5 * view.quality;
-        view.dpr = Math.min(cap, devicePixelRatio);
-        view.samples = Math.max(1, Math.min(cap, Math.sqrt(3000000 / (view.w * view.h))));
+        sampling();
         lens(view, !!view.cos);
         if (fitted && view.w && view.h) {
             fitBounds(fitPoints, !listChanged);
@@ -105,7 +108,7 @@ export function camera(stage, state, redraw, select) {
         }
         const previous = lastFrame;
         lastFrame = time;
-        if (previous === undefined || time - previous > 1500) {
+        if (previous === undefined || time - previous > 3000) {
             startTime = time + 1000;
             slowWindows = frames = worst = 0;
             return;
@@ -120,12 +123,14 @@ export function camera(stage, state, redraw, select) {
         const elapsed = time - startTime;
         if (elapsed < 1000) return;
         const threshold = view.quality === 2 ? 80 : 20;
-        slowWindows = elapsed - worst > threshold * (frames - 1) ? slowWindows + 1 : 0;
+        const slow = frames === 1 || elapsed - worst > threshold * (frames - 1);
+        slowWindows = slow ? slowWindows + 1 : 0;
         if (slowWindows === 2) {
             if (view.quality === 2) return true;
             view.quality++;
             slowWindows = 0;
-            resize();
+            sampling();
+            redraw();
         }
         startTime = time;
         frames = worst = 0;
