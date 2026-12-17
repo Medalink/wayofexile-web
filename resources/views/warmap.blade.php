@@ -66,13 +66,18 @@
             <section id="timeline" aria-label="Replay Timeline" hidden>
                 <p id="replay-message" role="status"></p>
                 <div id="replay-controls" hidden>
+                    <div class="war-times">
+                        <time id="frame-time"></time>
+                        <span id="local-time"></span>
+                        <strong id="flips"></strong>
+                    </div>
+                    <div class="war-track">
+                        <input id="scrub" type="range" step="1" aria-label="Replay time">
+                        <span id="ticks" aria-hidden="true"></span>
+                    </div>
                     <button id="play">Play</button>
                     <button id="speed" aria-label="Playback speed">1x</button>
-                    <input id="scrub" type="range" min="0" step="1" aria-label="Replay frame">
-                    <output id="frame" for="scrub"></output>
-                    <time id="frame-time"></time>
-                    <span id="frame-score"></span>
-                    <strong id="flips"></strong>
+                    <button id="copy-link">Copy link</button>
                 </div>
                 <button id="live">Back to Live</button>
             </section>

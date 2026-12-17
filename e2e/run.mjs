@@ -667,6 +667,46 @@ async function run() {
         assert.ok(page.right <= page.view && page.scroll <= 1, 'long character name is clipped');
     };
 
+    const { json: replay } = await apiReq(base, '/api/v1/public/warmap/replay?league=sc&window=0');
+    if (replay.first !== null && replay.last > replay.first) {
+        await check('War Map opens a paused UTC link, tracks a drag and clears time on Back to Live', async () => {
+            const browser = await Browser.start(browserCommand(opts.browser));
+            try {
+                const at = Math.floor((replay.first + replay.last) / 2);
+                const time = new Date(at * 1000).toISOString().replace('.000Z', 'Z');
+                const tab = await browser.open(base + '/warmap?league=sc&t=' + time);
+                try {
+                    const slider = await tab.evaluate(`(async () => {
+                        const deadline = performance.now() + 8000;
+                        const frame = document.querySelector('#frame-time');
+                        while (!frame.dateTime && performance.now() < deadline) await new Promise(requestAnimationFrame);
+                        const rect = document.querySelector('#scrub').getBoundingClientRect();
+                        return { at: frame.dateTime, play: document.querySelector('#play').innerText,
+                            x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, width: rect.width };
+                    })()`);
+                    assert.equal(slider.at, time);
+                    assert.equal(slider.play, 'Play');
+                    assert.ok(slider.width > 0);
+                    const mouse = (type, x) => tab.send('Input.dispatchMouseEvent', {
+                        type, x, y: slider.y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1,
+                    });
+                    await mouse('mousePressed', slider.x);
+                    await mouse('mouseMoved', slider.x + slider.width / 3);
+                    await mouse('mouseReleased', slider.x + slider.width / 3);
+                    const linked = await tab.evaluate("new URL(location.href).searchParams.get('t')");
+                    assert.ok(Date.parse(linked) > at * 1000);
+                    assert.equal(await tab.evaluate("document.querySelector('#frame-time').dateTime"), linked);
+                    assert.equal(await tab.evaluate("document.querySelector('#live').click(); new URL(location.href).searchParams.has('t')"), false);
+                    assert.deepEqual(tab.problems, []);
+                } finally {
+                    await tab.close();
+                }
+            } finally {
+                browser.stopNow();
+            }
+        });
+    }
+
     await check('headless browser renders all pages cleanly at 1280px and 390px with >= 14px text', async () => {
         const browser = await Browser.start(browserCommand(opts.browser));
         try {

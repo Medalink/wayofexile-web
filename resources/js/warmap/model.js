@@ -7,7 +7,7 @@ export const radius = (zoom, nearest = Infinity) => Math.min(21, zoom * .57 + 1.
 const fills = ['#174c75', '#82571d', '#873a32'];
 const markers = ['#68bdff', '#ffca58', '#ff7966'];
 
-export function buildMap(data) {
+export function buildMap(data, cells) {
     const castles = data.castles.map(c => {
         const team = names.indexOf(c.faction);
         return {
@@ -15,7 +15,7 @@ export function buildMap(data) {
             color: data.stats.factions[c.faction].color, fill: fills[team], marker: markers[team],
         };
     });
-    const cells = castles.map(c => castleCell(c, castles));
+    cells ??= castles.map(c => castleCell(c, castles));
     const byIndex = new Map(castles.map(c => [c.index, c]));
     for (const a of castles) {
         for (const index of a.adjacent_castle_indices) {

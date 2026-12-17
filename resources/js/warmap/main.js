@@ -1,4 +1,4 @@
-import { buildMap, matches } from './model.js';
+import { matches } from './model.js';
 import { replay } from './replay.js';
 import { planner } from './planner.js';
 import { camera } from './camera.js';
@@ -33,7 +33,7 @@ function renderer(redraw) {
 
 function start(initial) {
     const state = {
-        map: buildMap(initial), faction: '', account: '', anchorIndex: null, filters: new Set(),
+        map: null, faction: '', account: '', anchorIndex: null, filters: new Set(),
         selected: null, hover: null,
     };
     let frame, inView = true;
@@ -51,6 +51,7 @@ function start(initial) {
     function render(time) {
         frame = null;
         if (!inView) return;
+        timeline.step(time);
         const moving = cam.step(time);
         const v = cam.view;
         if (!v.w || !v.h) return;
@@ -66,12 +67,12 @@ function start(initial) {
         if (moving) redraw();
     }
 
-    function update() {
+    function update(rendering = false) {
         state.plan = planner(state.map, state.faction, state.account, state.anchorIndex);
         state.route = state.plan.planAttack(state.selected?.index);
         state.visible = new Set(state.map.castles.filter(c => matches(c, $('#castle-search').value, state.filters)));
         panels(state);
-        redraw();
+        if (!rendering) redraw();
     }
 
     function expand(open) {
@@ -93,34 +94,31 @@ function start(initial) {
         else cam.focusWorld(point.x, point.y, 65);
     }
 
-    function load(map, reset) {
+    function load(map, reset = false, rendering = false) {
         state.map = map;
-        state.hover = null;
-        if (reset || !map.byIndex.has(state.anchorIndex)) state.anchorIndex = null;
-        state.selected = !reset ? map.byIndex.get(state.selected?.index) : null;
-        state.selected ??= map.byIndex.get(map.data.stats.hotspots[0]?.index);
+        state.hover = reset ? null : map.byIndex.get(state.hover?.index);
+        if (reset || (!state.replaying && !map.byIndex.has(state.anchorIndex))) state.anchorIndex = null;
+        const selection = reset ? map.data.stats.hotspots[0]?.index : state.selected?.index;
+        state.selected = map.byIndex.get(selection);
         standings(map);
-        update();
+        update(rendering);
         if (reset) cam.fitBounds(null, true);
     }
-    const timeline = replay(state, load);
+    const timeline = replay(state, initial, load, redraw);
     let pending = false;
     async function refresh(slug) {
         if (pending) return;
-        timeline.close();
         pending = true;
         $('#replay').disabled = true;
         $('#refresh').disabled = true;
         $('.war-switch').setAttribute('aria-busy', 'true');
+        delete $('#updated').dataset.key;
         $('#updated').textContent = 'Updating…';
         try {
             const response = await fetch('/api/v1/public/warmap?league=' + slug, { cache: 'no-store' });
             if (!response.ok) throw Error();
             const data = await response.json();
-            load(buildMap(data), slug !== state.map.data.league.slug);
-            const url = new URL(location.href);
-            url.searchParams.set('league', slug);
-            history.replaceState(null, '', url);
+            timeline.replace(data, slug !== state.map.data.league.slug);
         } catch {
             $('#updated').textContent = 'Update failed. Try again.';
         } finally {
@@ -152,8 +150,8 @@ function start(initial) {
         }
         if (pin !== undefined) {
             state.anchorIndex = state.anchorIndex === Number(pin) ? null : Number(pin);
-            update();
             showTab('attack');
+            update();
             $('#attack').scrollTop = 0;
         }
         if (owner) {
@@ -166,7 +164,10 @@ function start(initial) {
             select(state.map.byIndex.get(Number(castle)), true, tab);
             if (tab === 'attack') $('#attack').scrollTop = 0;
         }
-        if (button.role === 'tab') showTab(button.getAttribute('aria-controls'));
+        if (button.role === 'tab') {
+            showTab(button.getAttribute('aria-controls'));
+            panels(state);
+        }
     });
     $('.war-tabs').addEventListener('keydown', event => {
         const tabs = [...event.currentTarget.children];
@@ -178,7 +179,7 @@ function start(initial) {
         tabs[next].focus();
     });
     $('#my-account').oninput = e => { state.account = e.target.value; update(); };
-    $('#castle-search').oninput = update;
+    $('#castle-search').oninput = () => update();
     $('#castle-search').onkeydown = e => {
         if (e.key === 'Enter' && state.visible.size) select([...state.visible][0], true);
     };
@@ -188,7 +189,6 @@ function start(initial) {
     $('#zoom-in').onclick = () => cam.zoom(1.5);
     $('#zoom-out').onclick = () => cam.zoom(1 / 1.5);
     setInterval(() => { if (!pending && !state.replaying) freshness(state.map.data); }, 60000);
-    load(state.map, true);
 }
 
 try {

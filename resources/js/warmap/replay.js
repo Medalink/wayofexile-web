@@ -1,136 +1,280 @@
-import { buildMap, names } from './model.js';
+import { iso, snapshot, stateAt, timeline } from './timeline.js';
 
 const $ = selector => document.querySelector(selector);
-const format = new Intl.DateTimeFormat('en-US', {
-    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'UTC',
-});
+const date = { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' };
+const utc = new Intl.DateTimeFormat('en-US', { ...date, timeZone: 'UTC' });
+const local = new Intl.DateTimeFormat(undefined, { ...date, timeZoneName: 'short' });
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const contains = (series, t) => series.frames[0].at <= t && t <= series.frames.at(-1).at;
 
-export function replay(state, load) {
-    const scrub = $('#scrub');
-    const play = $('#play');
-    const toggle = $('#replay');
-    let live, liveAnchor, request, timer, frames, events;
-    let speed = 1;
+export function replay(state, initial, load, redraw) {
+    const scrub = $('#scrub'), play = $('#play'), toggle = $('#replay');
+    const bar = $('#timeline'), message = $('#replay-message'), controls = $('#replay-controls');
+    const windows = [];
+    const pending = new Map();
+    let rate, live, latest, series, first, last, cursor, liveAnchor, mode, request, timer;
+    let nextRequest = 0;
+    let speed = 1, previous, lastUrl = 0, lastLabel, dirty = false;
 
-    function pause() {
-        clearInterval(timer);
-        timer = null;
-        play.textContent = 'Play';
+    function url(force = false) {
+        if (!force && (mode === 'intro' || performance.now() - lastUrl < 350)) return;
+        lastUrl = performance.now();
+        const link = new URL(location.href);
+        link.searchParams.set('league', live.league.slug);
+        link.searchParams.delete('t');
+        if (mode === 'paused' || mode === 'playing') link.searchParams.set('t', iso(cursor));
+        const href = link.href.replace(/([?&]t=[^&]+)/, stamp => stamp.replaceAll('%3A', ':'));
+        if (href !== location.href) history.replaceState(history.state, '', href);
+        for (const a of document.querySelectorAll('[data-league]')) {
+            link.searchParams.set('league', a.dataset.league);
+            a.href = link.href;
+        }
+    }
+
+    function setMode(next) {
+        previous = null;
+        if (mode === next) return;
+        mode = next;
+        state.replaying = mode !== 'live';
+        bar.hidden = !state.replaying;
+        toggle.setAttribute('aria-pressed', state.replaying);
+        play.textContent = mode === 'playing' || mode === 'intro' ? 'Pause' : 'Play';
+        $('#speed').hidden = mode === 'intro';
+    }
+
+    function cancel() {
+        clearTimeout(timer);
+        request = null;
+        dirty = false;
+        bar.removeAttribute('aria-busy');
     }
 
     function close() {
-        if (!live) return;
-        request.abort();
-        pause();
-        $('#timeline').hidden = true;
-        toggle.setAttribute('aria-pressed', false);
-        state.flips = null;
-        state.replaying = false;
+        cancel();
+        setMode('live');
         state.anchorIndex = liveAnchor;
-        load(live, false);
-        live = frames = events = null;
+        cursor = last;
+        url(true);
+        load(stateAt(latest, last));
     }
 
-    function snapshot(i) {
-        const frame = frames[i];
-        const { sourceUpdatedAt, castles, counts } = frame;
-        const previous = frames[i - 1];
-        const recent = events.filter(e => e.occurred_at <= sourceUpdatedAt);
-        const flips = previous ? recent.filter(e => e.event_type === 'flipped' && e.occurred_at > previous.sourceUpdatedAt) : [];
-        const changed = new Set(flips.map(e => e.castle_index));
-        let flipCount = flips.length;
-        const factionsBefore = new Map(previous?.castles.map(c => [c.index, c.faction]));
-        for (const c of castles) {
-            if (changed.has(c.index) || !factionsBefore.has(c.index) || factionsBefore.get(c.index) === c.faction) continue;
-            changed.add(c.index);
-            flipCount++;
-        }
-        const factions = Object.fromEntries(names.map(name => {
-            const { color, stronghold } = live.data.stats.factions[name];
-            return [name, { color, stronghold, castles: counts[name] }];
-        }));
-        const history = frames.slice(0, i + 1).map(f => ({ at: f.sourceUpdatedAt, counts: f.counts }));
-        const hotspots = castles.toSorted((a, b) => b.commanders - a.commanders).slice(0, 10);
-        const map = buildMap({
-            league: live.data.league, historical: true, castles,
-            meta: { ...live.data.meta, sourceUpdatedAt, castleCount: frame.castleCount },
-            stats: { factions, hotspots, totalCommanders: frame.totalCommanders,
-                underAttackCount: frame.underAttackCount, topAccounts: frame.topAccounts },
-            momentum24h: { history, delta: null },
-            events: recent.slice(0, 40),
-        });
-        return { map, changed, flipCount };
-    }
-
-    function show(i) {
-        const frame = frames[i];
-        const { sourceUpdatedAt, counts } = frame;
-        frame.snapshot ??= snapshot(i);
-        const { map, changed, flipCount } = frame.snapshot;
-        state.flips = changed;
-        load(map, false);
-        scrub.value = i;
-        $('#frame').textContent = (i + 1) + ' / ' + frames.length;
-        $('#frame-time').dateTime = sourceUpdatedAt;
-        $('#frame-time').textContent = format.format(new Date(sourceUpdatedAt)) + ' UTC';
+    function label() {
+        const second = Math.floor(cursor);
+        if (lastLabel === second) return;
+        lastLabel = second;
+        const stamp = second * 1000;
+        $('#frame-time').dateTime = iso(second);
+        $('#frame-time').textContent = utc.format(stamp) + ' UTC';
+        $('#local-time').textContent = local.format(stamp);
+        scrub.value = second;
         scrub.setAttribute('aria-valuetext', $('#frame-time').textContent);
-        $('#frame-score').replaceChildren(...names.map(name => {
-            const score = document.createElement('b');
-            score.style.color = live.data.stats.factions[name].color;
-            score.textContent = name + ' ' + counts[name];
-            return score;
+    }
+
+    function track(data) {
+        first = data.first;
+        last = data.last;
+        scrub.min = first;
+        scrub.max = last;
+        scrub.disabled = play.disabled = first === last;
+        $('#flips').textContent = data.flips.length + (data.flips.length === 1 ? ' flip' : ' flips');
+        $('#ticks').replaceChildren(...[...new Set(data.flips)].map(at => {
+            const tick = document.createElement('i');
+            tick.style.left = 100 * (at - first) / Math.max(1, last - first) + '%';
+            return tick;
         }));
-        $('#flips').textContent = flipCount + (flipCount === 1 ? ' flip' : ' flips');
-        if (i === frames.length - 1) pause();
+        lastLabel = null;
+        controls.hidden = false;
+        message.hidden = true;
     }
 
-    function start() {
-        pause();
-        if (scrub.valueAsNumber === frames.length - 1) show(0);
-        play.textContent = 'Pause';
-        timer = setInterval(() => show(scrub.valueAsNumber + 1), 1500 / speed);
+    async function read(path) {
+        const response = await fetch(path);
+        if (!response.ok) throw Error();
+        return response.json();
     }
 
-    play.onclick = () => timer ? pause() : start();
-    $('#speed').onclick = e => {
-        speed = speed === 4 ? 1 : speed * 2;
-        e.target.textContent = speed + 'x';
-        if (timer) start();
-    };
-    scrub.oninput = () => { pause(); show(scrub.valueAsNumber); };
-    $('#live').onclick = () => { close(); toggle.focus(); };
-    toggle.onclick = async () => {
-        if (live) return close();
-        live = state.map;
-        liveAnchor = state.anchorIndex;
-        state.replaying = true;
-        toggle.setAttribute('aria-pressed', true);
-        $('#timeline').hidden = false;
-        if (matchMedia('(max-width: 960px)').matches) $('.war-map').scrollIntoView({ block: 'nearest' });
-        $('#replay-controls').hidden = true;
-        const message = $('#replay-message');
-        message.hidden = false;
-        message.textContent = 'Loading snapshots…';
-        request = new AbortController();
-        const { signal } = request;
+    async function fetchWindow(t, opening = false) {
+        if (request) return;
+        const token = Symbol();
+        request = token;
+        nextRequest = performance.now() + 400;
+        const at = Math.max(0, Math.min(253402300799, Math.floor(t)));
+        const path = '/api/v1/public/warmap/replay?league=' + live.league.slug + '&window=' + at;
         try {
-            const response = await fetch('/api/v1/public/warmap/replay?league=' + live.data.league.slug + '&hours=24', { signal });
-            if (!response.ok) throw Error();
-            const data = await response.json();
-            if (signal.aborted) return;
-            if (data.frameCount < 2) {
-                message.textContent = 'Recording snapshots every 5 minutes — check back after the next poll.';
+            if (!pending.has(path)) pending.set(path, read(path).finally(() => pending.delete(path)));
+            const data = await pending.get(path);
+            if (request !== token) return;
+            if (!data.frames.length) {
+                request = null;
+                message.textContent = 'Recording snapshots…';
+                if (mode === 'intro') close();
                 return;
             }
-            frames = data.frames;
-            events = data.events;
-            scrub.max = frames.length - 1;
-            message.hidden = true;
-            $('#replay-controls').hidden = false;
-            show(0);
+            if (data.last !== latest.frames[0].at) {
+                const updated = await read('/api/v1/public/warmap?league=' + live.league.slug);
+                if (request !== token) return;
+                live = updated;
+                latest = snapshot(live);
+                windows.length = 0;
+            }
+            series = timeline(live, data);
+            windows.unshift(series);
+            if (windows.length > 4) windows.pop();
+            track(data);
+            request = null;
+            if (mode === 'intro' && first === last) return close();
+            if (opening && mode === 'intro' && cursor === last) cursor = last - 1200;
+            cursor = Math.max(first, Math.min(last, cursor));
+            if (opening && mode === 'intro') rate = (last - cursor) / 8;
+            if (opening && mode === 'paused' && matchMedia('(max-width: 960px)').matches) {
+                $('.war-map').scrollIntoView({ block: 'nearest' });
+            }
+            previous = null;
+            dirty = true;
+            url(true);
+            redraw();
         } catch {
-            if (!signal.aborted) message.textContent = 'Replay unavailable. Try again.';
+            if (request !== token) return;
+            request = null;
+            if (mode === 'intro') return close();
+            setMode('paused');
+            message.textContent = 'Replay unavailable. Try again.';
+            message.hidden = false;
         }
+    }
+
+    function open(t, intro = false) {
+        cancel();
+        liveAnchor = state.anchorIndex;
+        setMode(intro ? 'intro' : 'paused');
+        cursor = t;
+        const cached = windows.find(w => contains(w, t));
+        if (cached && !intro && message.hidden) {
+            series = cached;
+            dirty = true;
+            label();
+            url(true);
+            redraw();
+            return;
+        }
+        controls.hidden = true;
+        message.hidden = false;
+        message.textContent = 'Loading snapshots…';
+        fetchWindow(t, true);
+    }
+
+    function replace(data, reset = false) {
+        const linked = live ? cursor : Date.parse(new URL(location.href).searchParams.get('t')) / 1000;
+        const paused = mode !== 'live' && Number.isFinite(linked);
+        const newest = Date.parse(data.meta.sourceUpdatedAt) / 1000 || 0;
+        const intro = !live && !Number.isFinite(linked);
+        const animate = live && !reset && mode === 'live' && last && newest > last;
+        const from = last;
+        cancel();
+        windows.length = 0;
+        live = data;
+        latest = snapshot(data);
+        last = newest;
+        state.reducedMotion = motion.matches;
+        if (mode !== 'live') state.anchorIndex = liveAnchor;
+        setMode('live');
+        if (!animate || motion.matches) load(stateAt(latest, last), reset);
+        if (paused) return open(linked);
+        url(true);
+        if (last && !motion.matches && (intro || animate)) {
+            open(last, true);
+            if (animate) cursor = from;
+        }
+    }
+
+    function seek(t, force) {
+        setMode('paused');
+        cursor = Math.max(first, Math.min(last, t));
+        dirty = true;
+        label();
+        url(force);
+        redraw();
+    }
+
+    function step(now) {
+        if (!dirty && mode !== 'playing' && mode !== 'intro') return;
+        if (controls.hidden || mode === 'live') return;
+        const running = mode !== 'paused';
+        if (running && previous !== null) cursor += Math.max(0, now - previous) / 1000 * rate;
+        previous = now;
+        if (cursor >= last && running) return close();
+        label();
+        url();
+        dirty = false;
+        clearTimeout(timer);
+        if (!contains(series, cursor)) {
+            const cached = windows.find(w => contains(w, cursor));
+            if (!cached) {
+                bar.setAttribute('aria-busy', 'true');
+                previous = null;
+                if (!request) timer = setTimeout(() => fetchWindow(cursor), Math.max(0, nextRequest - performance.now()));
+                return;
+            }
+            series = cached;
+        }
+        bar.removeAttribute('aria-busy');
+        load(stateAt(series, cursor), false, true);
+        if (running) redraw();
+    }
+
+    function togglePlay() {
+        if (mode !== 'paused') return seek(cursor, true);
+        if (cursor >= last) cursor = first;
+        setMode('playing');
+        rate = 60 * speed;
+        redraw();
+    }
+
+    play.onclick = togglePlay;
+    $('#speed').onclick = event => {
+        speed = speed === 16 ? 1 : speed * 4;
+        rate = 60 * speed;
+        event.currentTarget.textContent = speed + 'x';
     };
-    return { close };
+    scrub.oninput = () => seek(scrub.valueAsNumber, false);
+    scrub.onchange = () => seek(scrub.valueAsNumber, true);
+    $('#live').onclick = () => { close(); toggle.focus(); };
+    toggle.onclick = () => {
+        if (mode !== 'live') return close();
+        open(last);
+    };
+    $('#copy-link').onclick = async event => {
+        const button = event.currentTarget;
+        seek(cursor, true);
+        try {
+            await navigator.clipboard.writeText(location.href);
+            button.textContent = 'Copied';
+        } catch {
+            button.textContent = 'Copy failed';
+        }
+        setTimeout(() => button.textContent = 'Copy link', 1600);
+    };
+
+    function skip(event) {
+        if (mode !== 'intro' || event.target.closest('#play, #copy-link, #live, #scrub')) return;
+        close();
+    }
+    for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, skip, true);
+    motion.onchange = () => {
+        state.reducedMotion = motion.matches;
+        if (motion.matches && mode === 'intro') close();
+    };
+    document.addEventListener('keydown', event => {
+        if (event.defaultPrevented || bar.hidden || controls.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
+        if (event.target.matches('input:not(#scrub), textarea, select, [contenteditable]')) return;
+        if (event.key === ' ' && (event.target === toggle || !event.target.matches('button, a'))) {
+            event.preventDefault();
+            return togglePlay();
+        }
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        seek(cursor + (event.key === 'ArrowLeft' ? -60 : 60), true);
+    });
+    replace(initial, true);
+    return { step, replace };
 }

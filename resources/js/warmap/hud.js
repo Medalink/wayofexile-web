@@ -103,6 +103,11 @@ export function freshness({ meta }) {
 
 export function standings(map) {
     const { stats, momentum24h, league } = map.data;
+    const commanders = num(stats.totalCommanders) + ' commanders';
+    if ($('#commanders').textContent !== commanders) $('#commanders').textContent = commanders;
+    const key = [league.slug, map.data.historical, map.data.meta.sourceUpdatedAt, map.data.meta.fetchedAt].join('/');
+    if ($('#updated').dataset.key === key) return;
+    $('#updated').dataset.key = key;
     for (const link of document.querySelectorAll('[data-league]')) {
         if (link.dataset.league === league.slug) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
@@ -114,20 +119,28 @@ export function standings(map) {
         row.querySelector('span').textContent = momentum24h.delta ? change(momentum24h.delta[name]) : '';
         $('.war-share').children[i].style.flexGrow = count;
     });
-    $('#commanders').textContent = num(stats.totalCommanders) + ' commanders';
     $('#sieges').textContent = stats.underAttackCount + ' under attack';
-    $('#feed').innerHTML = feed(map);
     if (map.data.historical) $('#updated').textContent = 'Historical view';
     else freshness(map.data);
 }
 
+const rendered = new WeakMap();
+function content(panel, html) {
+    if (rendered.get(panel) === html) return;
+    rendered.set(panel, html);
+    panel.innerHTML = html;
+}
+
 export function panels(state) {
-    $('#inspect').innerHTML = inspect(state);
-    $('#targets').innerHTML = targets(state);
+    if (!$('#inspect').hidden) content($('#inspect'), inspect(state));
+    if (!$('#attack').hidden) content($('#targets'), targets(state));
+    if (!$('#feed').hidden) content($('#feed'), feed(state.map));
     for (const button of document.querySelectorAll('[data-faction]')) {
-        button.setAttribute('aria-pressed', button.dataset.faction === state.faction);
+        const active = String(button.dataset.faction === state.faction);
+        if (button.getAttribute('aria-pressed') !== active) button.setAttribute('aria-pressed', active);
     }
-    $('#map-status').textContent = `${state.visible.size} / ${state.map.data.meta.totalSlots} castles`;
+    const status = `${state.visible.size} / ${state.map.data.meta.totalSlots} castles`;
+    if ($('#map-status').textContent !== status) $('#map-status').textContent = status;
 }
 
 export function showTab(id) {

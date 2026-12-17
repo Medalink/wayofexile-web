@@ -71,5 +71,5 @@ export function castleCell(castle, castles) {
             a = b;
         }
     }
-    return { castle, parts, borders, nearest: Math.sqrt(nearest) };
+    return { index: castle.index, fill: castle.fill, parts, borders, nearest: Math.sqrt(nearest) };
 }

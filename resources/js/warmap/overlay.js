@@ -8,7 +8,7 @@ const shapes = [
 
 function marker(ctx, c, p, r, state) {
     const selected = c === state.selected || c === state.hover || c === state.plan.anchor;
-    const highlighted = state.plan.targetSet.has(c) || state.plan.mine.has(c) || state.flips?.has(c.index);
+    const highlighted = state.plan.targetSet.has(c) || state.plan.mine.has(c);
     ctx.save();
     ctx.translate(p.x, p.y);
     if (!state.visible.has(c)) ctx.globalAlpha = .2;
@@ -44,6 +44,46 @@ function marker(ctx, c, p, r, state) {
         ctx.fillRect(-9, 11.5, 18 * c.relative_strength, 2);
     }
     ctx.restore();
+}
+
+function effects(ctx, map, screen, zoom) {
+    for (const { type, index, progress, to } of map.transitions) {
+        if (type !== 'flipped' && type !== 'siege_started') continue;
+        const cell = map.cells.find(c => c.index === index);
+        const center = screen(map.byIndex.get(index));
+        ctx.save();
+        if (type === 'siege_started') {
+            ctx.strokeStyle = '#ff674e';
+            ctx.lineWidth = 3;
+            ctx.globalAlpha = Math.sin(progress * Math.PI);
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, radius(zoom, cell.nearest) + 20 * progress, 0, 2 * Math.PI);
+            ctx.stroke();
+        }
+        if (type === 'flipped') {
+            const shape = new Path2D();
+            let left = Infinity, right = -Infinity;
+            for (const polygon of cell.parts) {
+                const start = screen(polygon[0]);
+                shape.moveTo(start.x, start.y);
+                for (const point of polygon) {
+                    const { x, y } = screen(point);
+                    shape.lineTo(x, y);
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                }
+                shape.closePath();
+            }
+            ctx.clip(shape);
+            const width = (right - left) * progress;
+            ctx.fillStyle = map.data.stats.factions[to.faction].color;
+            ctx.globalAlpha = .85;
+            ctx.fillRect(left, 0, width, ctx.canvas.height);
+            ctx.fillStyle = '#fff1d2';
+            ctx.fillRect(left + width - 2, 0, 3, ctx.canvas.height);
+        }
+        ctx.restore();
+    }
 }
 
 function connections(ctx, state, screen) {
@@ -109,9 +149,11 @@ export function overlay(canvas, redraw) {
         ctx.font = '600 14px system-ui';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = ctx.lineCap = 'round';
+        if (!state.reducedMotion) effects(ctx, state.map, screen, zoom);
         connections(ctx, state, screen);
         const occupied = [];
-        for (const { castle: c, nearest } of state.map.cells) {
+        for (const { index, nearest } of state.map.cells) {
+            const c = state.map.byIndex.get(index);
             const p = screen(c);
             if (p.x < -40 || p.y < -40 || p.x > w + 40 || p.y > h + 40) continue;
             const r = radius(zoom, nearest);

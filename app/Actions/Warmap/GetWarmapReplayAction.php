@@ -6,16 +6,21 @@ use App\Enums\WarmapLeague;
 use App\Models\WarmapEvent;
 use App\Models\WarmapSnapshot;
 use App\Support\Warmap\CastleGraph;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 
 final class GetWarmapReplayAction
 {
     private const LIMIT = 96;
 
-    public function handle(WarmapLeague $league, int $hours): GetWarmapReplayResult
+    public function handle(WarmapLeague $league, int $hours, ?int $window): GetWarmapReplayResult|WarmapWindow
     {
         $key = 'warmap:replay:'.$league->value;
         $ttl = (int) config('wayofexile.warmap.cache_seconds');
+        if ($window !== null) {
+            return $this->window($league, $window, $ttl);
+        }
+
         $cached = $ttl > 0 ? Cache::get($key) : null;
         if (is_array($cached) && ($cached['hours'] ?? null) === $hours) {
             return new GetWarmapReplayResult(...$cached);
@@ -62,5 +67,57 @@ final class GetWarmapReplayAction
         }
 
         return $result;
+    }
+
+    private function window(WarmapLeague $league, int $cursor, int $ttl): WarmapWindow
+    {
+        $query = WarmapSnapshot::forLeague($league);
+        $first = (clone $query)->oldest('source_updated_at')->first(['source_updated_at'])?->source_updated_at;
+        $last = (clone $query)->latest('source_updated_at')->first(['source_updated_at'])?->source_updated_at;
+        if (! $first || ! $last) {
+            return new WarmapWindow(null, null, [], [], []);
+        }
+
+        $at = max($first->getTimestamp(), min($last->getTimestamp(), $cursor));
+        $start = CarbonImmutable::createFromTimestampUTC($at)->startOfHour()->subMinutes(20);
+        $end = $start->addMinutes(80);
+        $key = implode(':', ['warmap', 'timeline', $league->value, $first->getTimestamp(), $last->getTimestamp(), $start->getTimestamp()]);
+
+        $data = Cache::remember($key, $ttl, function () use ($query, $league, $first, $last, $start, $end): array {
+            $before = (clone $query)->where('source_updated_at', '<', $start)->latest('source_updated_at')->first(['source_updated_at']);
+            $after = (clone $query)->where('source_updated_at', '>', $end)->oldest('source_updated_at')->first(['source_updated_at']);
+            $bounds = [$before->source_updated_at ?? $start, $after->source_updated_at ?? $end];
+            $snapshots = $query->whereBetween('source_updated_at', $bounds)->oldest('source_updated_at')->get();
+            $events = WarmapEvent::query()->where('league_slug', $league->value);
+            $flips = (clone $events)->whereBetween('occurred_at', [$first, $last])->where('event_type', 'flipped')
+                ->oldest('occurred_at')->get(['occurred_at'])->map(static fn (WarmapEvent $event): int => $event->occurred_at->getTimestamp());
+            $events->latest('occurred_at')->latest('id');
+            $recent = (clone $events)->where('occurred_at', '<', $bounds[0])->limit(40)->get();
+            $feed = $events->whereBetween('occurred_at', $bounds)->get()->concat($recent)
+                ->map(static fn (WarmapEvent $event): array => $event->publicData());
+
+            $frames = [];
+            $previous = [];
+            foreach ($snapshots as $snapshot) {
+                $castles = array_column(CastleGraph::enrich($snapshot->castles ?? [])['castles'], null, 'index');
+                $changes = [];
+                foreach ($castles as $index => $castle) {
+                    $fields = array_filter($castle, static fn ($value, $key): bool => $value !== ($previous[$index][$key] ?? null), ARRAY_FILTER_USE_BOTH);
+                    if ($fields !== []) {
+                        $changes[] = ['index' => $index] + $fields;
+                    }
+                }
+                $frames[] = [
+                    'at' => $snapshot->source_updated_at->getTimestamp(),
+                    'changes' => $changes,
+                    'removed' => array_keys(array_diff_key($previous, $castles)),
+                ];
+                $previous = $castles;
+            }
+
+            return [$first->getTimestamp(), $last->getTimestamp(), array_values($flips->all()), $frames, array_values($feed->all())];
+        });
+
+        return new WarmapWindow(...$data);
     }
 }

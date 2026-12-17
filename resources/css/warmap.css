@@ -120,21 +120,30 @@
   background: var(--sd-tone-1);
   border-top: 1px solid var(--hair2);
 }
-#replay-controls { flex: 1 1 450px; min-width: 0; }
+#replay-controls { display: contents; }
+.war-times { flex-basis: 100%; display: flex; gap: 4px 16px; flex-wrap: wrap; }
+#frame-time { font-weight: 600; }
+#local-time { color: var(--sd-fg-muted); }
+#flips { color: var(--sd-pending); margin-inline-start: auto; }
+.war-track { position: relative; flex: 1 1 180px; }
 #replay-controls #scrub {
   appearance: auto;
   border: 0;
   background: transparent;
-  inline-size: 100px;
+  inline-size: 100%;
   accent-color: var(--sd-accent);
   cursor: pointer;
   padding: 0;
-  flex: 1 1 120px;
+  margin: 0;
+  display: block;
 }
+#timeline[aria-busy] #scrub { cursor: progress; }
+#ticks { position: absolute; inset: 0 8px; pointer-events: none; }
+#ticks i { position: absolute; width: 2px; height: 8px; top: calc(50% - 14px); background: var(--sd-pending); }
 #replay-message { flex: 1; }
 #play { min-width: 70px; }
-#frame-time, #flips { color: #ffe2a4; }
-#frame-score { display: flex; gap: 12px; }
+#speed { min-width: 56px; }
+#copy-link { min-width: 98px; }
 #live { margin-left: auto; }
 
 .war-stage, .war-stage canvas {
@@ -278,8 +287,11 @@
   .war-tools button { padding-inline: 7px; flex: 1 0 auto; }
   .war-map:has(#timeline:not([hidden])) { block-size: 540px; }
   #timeline { padding: 8px 12px; gap: 4px; }
-  #replay-controls { gap: 4px 8px; }
-  #frame-score { flex-basis: 100%; }
+  .war-track { flex-basis: 100%; }
+  .war-times { display: grid; grid-template-columns: 1fr auto; }
+  #local-time { grid-column: 1; }
+  #flips { grid-area: 1 / 2; }
+  #timeline button { padding-inline: 8px; flex: auto; min-inline-size: 44px; }
   .war-tools #castle-search { flex: 1 1 100%; }
   #castle-search { inline-size: auto; }
   .war-map { block-size: clamp(330px, 41dvh, 420px); }

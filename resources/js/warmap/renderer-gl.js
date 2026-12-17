@@ -5,8 +5,8 @@ function mesh(cells) {
     function point(p, color, x = 0, y = 0) {
         values.push(p.x, p.y, x, y, color >> 16, color >> 8 & 255, color & 255);
     }
-    for (const { castle, parts } of cells) {
-        const color = parseInt(castle.fill.slice(1), 16);
+    for (const { fill, parts } of cells) {
+        const color = parseInt(fill.slice(1), 16);
         for (const polygon of parts) {
             for (let i = 2; i < polygon.length; i++) {
                 point(polygon[0], color);
@@ -57,12 +57,12 @@ export function rendererGL(gl) {
     const meshes = new WeakMap();
     let current, count;
     return (map, v) => {
-        if (map !== current) {
-            if (!meshes.has(map)) meshes.set(map, mesh(map.cells));
-            const data = meshes.get(map);
+        if (map.cells !== current) {
+            if (!meshes.has(map.cells)) meshes.set(map.cells, mesh(map.cells));
+            const data = meshes.get(map.cells);
             gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
             count = data.length / 7;
-            current = map;
+            current = map.cells;
         }
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
         gl.clear(gl.COLOR_BUFFER_BIT);

@@ -12,7 +12,8 @@ final class WarmapReplayQueryRequest extends FormRequest
     {
         return [
             'league' => ['required', 'string', 'in:sc,hc,ssf,hcssf'],
-            'hours' => ['sometimes', 'integer', 'min:1', 'max:168'],
+            'hours' => ['sometimes', 'integer', 'min:1', 'max:168', 'prohibits:window'],
+            'window' => ['sometimes', 'integer', 'min:0', 'max:253402300799'],
         ];
     }
 
@@ -24,5 +25,12 @@ final class WarmapReplayQueryRequest extends FormRequest
     public function hours(): int
     {
         return (int) $this->validated('hours', 24);
+    }
+
+    public function window(): ?int
+    {
+        $window = $this->validated('window');
+
+        return $window === null ? null : (int) $window;
     }
 }
