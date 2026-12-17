@@ -13,12 +13,12 @@ final class GetWarmapReplayAction
 {
     private const LIMIT = 96;
 
-    public function handle(WarmapLeague $league, int $hours, ?int $window): GetWarmapReplayResult|WarmapWindow
+    public function handle(WarmapLeague $league, int $hours, ?int $window, bool $markers): GetWarmapReplayResult|WarmapWindow
     {
         $key = 'warmap:replay:'.$league->value;
         $ttl = (int) config('wayofexile.warmap.cache_seconds');
         if ($window !== null) {
-            return $this->window($league, $window, $ttl);
+            return $this->window($league, $window, $ttl, $markers);
         }
 
         $cached = $ttl > 0 ? Cache::get($key) : null;
@@ -69,13 +69,13 @@ final class GetWarmapReplayAction
         return $result;
     }
 
-    private function window(WarmapLeague $league, int $cursor, int $ttl): WarmapWindow
+    private function window(WarmapLeague $league, int $cursor, int $ttl, bool $markers): WarmapWindow
     {
         $query = WarmapSnapshot::forLeague($league);
         $first = (clone $query)->oldest('source_updated_at')->first(['source_updated_at'])?->source_updated_at;
         $last = (clone $query)->latest('source_updated_at')->first(['source_updated_at'])?->source_updated_at;
         if (! $first || ! $last) {
-            return new WarmapWindow(null, null, [], [], []);
+            return new WarmapWindow(null, null, [], []);
         }
 
         $at = max($first->getTimestamp(), min($last->getTimestamp(), $cursor));
@@ -89,8 +89,6 @@ final class GetWarmapReplayAction
             $bounds = [$before->source_updated_at ?? $start, $after->source_updated_at ?? $end];
             $snapshots = $query->whereBetween('source_updated_at', $bounds)->oldest('source_updated_at')->get();
             $events = WarmapEvent::query()->where('league_slug', $league->value);
-            $flips = (clone $events)->whereBetween('occurred_at', [$first, $last])->where('event_type', 'flipped')
-                ->oldest('occurred_at')->get(['occurred_at'])->map(static fn (WarmapEvent $event): int => $event->occurred_at->getTimestamp());
             $events->latest('occurred_at')->latest('id');
             $recent = (clone $events)->where('occurred_at', '<', $bounds[0])->limit(40)->get();
             $feed = $events->whereBetween('occurred_at', $bounds)->get()->concat($recent)
@@ -115,9 +113,20 @@ final class GetWarmapReplayAction
                 $previous = $castles;
             }
 
-            return [$first->getTimestamp(), $last->getTimestamp(), array_values($flips->all()), $frames, array_values($feed->all())];
+            return [$first->getTimestamp(), $last->getTimestamp(), [], $frames, array_values($feed->all())];
         });
 
-        return new WarmapWindow(...$data);
+        $flips = null;
+        if ($markers) {
+            $flips = [];
+            $times = WarmapEvent::query()->where('league_slug', $league->value)
+                ->whereBetween('occurred_at', [$first, $last])->where('event_type', 'flipped')
+                ->latest('occurred_at')->limit(4096)->toBase()->pluck('occurred_at');
+            foreach ($times->reverse() as $time) {
+                $flips[] = CarbonImmutable::parse($time)->getTimestamp();
+            }
+        }
+
+        return new WarmapWindow($data[0], $data[1], $data[3], $data[4], $flips);
     }
 }

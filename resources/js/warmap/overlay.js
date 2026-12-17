@@ -47,8 +47,9 @@ function marker(ctx, c, p, r, state) {
 }
 
 function effects(ctx, map, screen, zoom) {
-    for (const { type, index, progress, to } of map.transitions) {
+    for (const { type, index, offset, to } of map.transitions) {
         if (type !== 'flipped' && type !== 'siege_started') continue;
+        const progress = offset / map.effectDuration + .4;
         const cell = map.cells.find(c => c.index === index);
         const center = screen(map.byIndex.get(index));
         ctx.save();

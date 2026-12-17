@@ -194,7 +194,7 @@ final class CastleGraph
      * @param  list<Castle>  $nextCastles
      * @return list<Event>
      */
-    public static function diffSnapshots(?array $previousCastles, array $nextCastles, CarbonImmutable $occurredAt): array
+    public static function diffSnapshots(?array $previousCastles, array $nextCastles, CarbonImmutable $occurredAt, CarbonImmutable $previousAt): array
     {
         if (! $previousCastles) {
             return [];
@@ -223,7 +223,12 @@ final class CastleGraph
             }
 
             foreach ($types as $type) {
-                $events[] = self::event($type, $before, $castle, $occurredAt->toIso8601ZuluString());
+                $at = $occurredAt->toIso8601ZuluString();
+                if (in_array($type, ['captured', 'flipped'], true)
+                    && $castle['captured'] > $previousAt->toIso8601ZuluString() && $castle['captured'] <= $at) {
+                    $at = $castle['captured'];
+                }
+                $events[] = self::event($type, $before, $castle, $at);
             }
         }
 

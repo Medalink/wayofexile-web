@@ -13,6 +13,7 @@ final class WarmapReplayQueryRequest extends FormRequest
         return [
             'league' => ['required', 'string', 'in:sc,hc,ssf,hcssf'],
             'hours' => ['sometimes', 'integer', 'min:1', 'max:168', 'prohibits:window'],
+            'markers' => ['sometimes', 'boolean', 'prohibits:hours'],
             'window' => ['sometimes', 'integer', 'min:0', 'max:253402300799'],
         ];
     }

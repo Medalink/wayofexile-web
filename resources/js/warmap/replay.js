@@ -7,24 +7,49 @@ const local = new Intl.DateTimeFormat(undefined, { ...date, timeZoneName: 'short
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const contains = (series, t) => series.frames[0].at <= t && t <= series.frames.at(-1).at;
 
+function linkTime() {
+    const value = new URL(location.href).searchParams.get('t');
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}([.][0-9]+)?Z$/.test(value)) return NaN;
+    const t = Date.parse(value) / 1000;
+    return Number.isFinite(t) && iso(t).slice(0, 19) === value.slice(0, 19) ? Math.floor(t) : NaN;
+}
+
 export function replay(state, initial, load, redraw) {
     const scrub = $('#scrub'), play = $('#play'), toggle = $('#replay');
     const bar = $('#timeline'), message = $('#replay-message'), controls = $('#replay-controls');
     const windows = [];
     const pending = new Map();
     let rate, live, latest, series, first, last, cursor, liveAnchor, mode, request, timer;
-    let nextRequest = 0;
-    let speed = 1, previous, lastUrl = 0, lastLabel, dirty = false;
+    let nextRequest = 0, prefetchTimer, urlTimer, markersAt;
+    let speed = 1, previous, lastUrl = -Infinity, lastLabel, dirty = false;
 
-    function url(force = false) {
-        if (!force && (mode === 'intro' || performance.now() - lastUrl < 350)) return;
-        lastUrl = performance.now();
+    function address() {
         const link = new URL(location.href);
         link.searchParams.set('league', live.league.slug);
         link.searchParams.delete('t');
         if (mode === 'paused' || mode === 'playing') link.searchParams.set('t', iso(cursor));
+        return link;
+    }
+
+    function url(force = false) {
+        if (!force && mode === 'intro') return;
+        clearTimeout(urlTimer);
+        const delay = lastUrl + 400 - performance.now();
+        if (delay > 0) {
+            urlTimer = setTimeout(() => url(true), delay);
+            return;
+        }
+        const link = address();
         const href = link.href.replace(/([?&]t=[^&]+)/, stamp => stamp.replaceAll('%3A', ':'));
-        if (href !== location.href) history.replaceState(history.state, '', href);
+        if (href !== location.href) {
+            lastUrl = performance.now();
+            try {
+                history.replaceState(history.state, '', href);
+            } catch {
+                urlTimer = setTimeout(() => url(true), 1000);
+                return;
+            }
+        }
         for (const a of document.querySelectorAll('[data-league]')) {
             link.searchParams.set('league', a.dataset.league);
             a.href = link.href;
@@ -44,6 +69,7 @@ export function replay(state, initial, load, redraw) {
 
     function cancel() {
         clearTimeout(timer);
+        clearTimeout(prefetchTimer);
         request = null;
         dirty = false;
         bar.removeAttribute('aria-busy');
@@ -71,6 +97,10 @@ export function replay(state, initial, load, redraw) {
     }
 
     function track(data) {
+        controls.hidden = false;
+        message.hidden = true;
+        if (!data.flips) return;
+        markersAt = data.last;
         first = data.first;
         last = data.last;
         scrub.min = first;
@@ -83,8 +113,6 @@ export function replay(state, initial, load, redraw) {
             return tick;
         }));
         lastLabel = null;
-        controls.hidden = false;
-        message.hidden = true;
     }
 
     async function read(path) {
@@ -93,37 +121,67 @@ export function replay(state, initial, load, redraw) {
         return response.json();
     }
 
+    function remember(data) {
+        const window = timeline(live, data);
+        windows.unshift(window);
+        if (windows.length > 4) windows.pop();
+        return window;
+    }
+
+    function windowPath(t) {
+        const hour = Math.floor(t / 3600) * 3600;
+        return '/api/v1/public/warmap/replay?league=' + live.league.slug + '&window=' + hour;
+    }
+
+    function prefetch() {
+        clearTimeout(prefetchTimer);
+        const source = live;
+        prefetchTimer = setTimeout(async () => {
+            if (request || live !== source || mode === 'live') return;
+            const next = series.frames.at(-1).at + 1, prev = series.frames[0].at - 1;
+            const t = [next, prev].find(time => time <= last && time >= first && !windows.some(w => contains(w, time)));
+            if (t === undefined || performance.now() < nextRequest) return;
+            const path = windowPath(t);
+            nextRequest = performance.now() + 1200;
+            try {
+                if (!pending.has(path)) pending.set(path, read(path).finally(() => pending.delete(path)));
+                const data = await pending.get(path);
+                if (live === source && data.frames.length && !windows.some(w => contains(w, t))) remember(data);
+            } catch {
+                return;
+            }
+        }, Math.max(0, nextRequest - performance.now()) + 5);
+    }
+
     async function fetchWindow(t, opening = false) {
         if (request) return;
+        clearTimeout(prefetchTimer);
         const token = Symbol();
         request = token;
-        nextRequest = performance.now() + 400;
-        const at = Math.max(0, Math.min(253402300799, Math.floor(t)));
-        const path = '/api/v1/public/warmap/replay?league=' + live.league.slug + '&window=' + at;
+        const openingLive = opening && mode === 'intro' && t === last;
+        const path = windowPath(Math.max(0, Math.min(last, t))) + (markersAt === last ? '' : '&markers=1');
+        nextRequest = performance.now() + 1200;
         try {
             if (!pending.has(path)) pending.set(path, read(path).finally(() => pending.delete(path)));
             const data = await pending.get(path);
             if (request !== token) return;
             if (!data.frames.length) {
                 request = null;
-                message.textContent = 'Recording snapshots…';
-                if (mode === 'intro') close();
-                return;
+                return close();
             }
-            if (data.last !== latest.frames[0].at) {
+            if (data.last > latest.frames[0].at && data.flips) {
                 const updated = await read('/api/v1/public/warmap?league=' + live.league.slug);
                 if (request !== token) return;
                 live = updated;
                 latest = snapshot(live);
-                windows.length = 0;
+                retainHistory();
             }
-            series = timeline(live, data);
-            windows.unshift(series);
-            if (windows.length > 4) windows.pop();
+            series = remember(data);
             track(data);
             request = null;
             if (mode === 'intro' && first === last) return close();
-            if (opening && mode === 'intro' && cursor === last) cursor = last - 1200;
+            if (openingLive && cursor === t) cursor = last - 1200;
+            prefetch();
             cursor = Math.max(first, Math.min(last, cursor));
             if (opening && mode === 'intro') rate = (last - cursor) / 8;
             if (opening && mode === 'paused' && matchMedia('(max-width: 960px)').matches) {
@@ -149,7 +207,7 @@ export function replay(state, initial, load, redraw) {
         setMode(intro ? 'intro' : 'paused');
         cursor = t;
         const cached = windows.find(w => contains(w, t));
-        if (cached && !intro && message.hidden) {
+        if (cached && markersAt === last && !intro && message.hidden) {
             series = cached;
             dirty = true;
             label();
@@ -163,16 +221,26 @@ export function replay(state, initial, load, redraw) {
         fetchWindow(t, true);
     }
 
+    function retainHistory() {
+        for (let i = windows.length - 1; i >= 0; i--) {
+            if (windows[i].frames.at(-1).at >= last) windows.splice(i, 1);
+            else windows[i].live = live;
+        }
+    }
+
     function replace(data, reset = false) {
-        const linked = live ? cursor : Date.parse(new URL(location.href).searchParams.get('t')) / 1000;
-        const paused = mode !== 'live' && Number.isFinite(linked);
+        const linked = live ? cursor : linkTime();
         const newest = Date.parse(data.meta.sourceUpdatedAt) / 1000 || 0;
+        const paused = mode !== 'live' && Number.isFinite(linked) && linked < newest;
         const intro = !live && !Number.isFinite(linked);
         const animate = live && !reset && mode === 'live' && last && newest > last;
         const from = last;
         cancel();
-        windows.length = 0;
         live = data;
+        if (reset) {
+            windows.length = 0;
+            markersAt = null;
+        } else if (newest !== last) retainHistory();
         latest = snapshot(data);
         last = newest;
         state.reducedMotion = motion.matches;
@@ -200,7 +268,7 @@ export function replay(state, initial, load, redraw) {
         if (!dirty && mode !== 'playing' && mode !== 'intro') return;
         if (controls.hidden || mode === 'live') return;
         const running = mode !== 'paused';
-        if (running && previous !== null) cursor += Math.max(0, now - previous) / 1000 * rate;
+        if (running && previous !== null) cursor += Math.min(100, Math.max(0, now - previous)) / 1000 * rate;
         previous = now;
         if (cursor >= last && running) return close();
         label();
@@ -216,15 +284,16 @@ export function replay(state, initial, load, redraw) {
                 return;
             }
             series = cached;
+            prefetch();
         }
         bar.removeAttribute('aria-busy');
-        load(stateAt(series, cursor), false, true);
+        load(stateAt(series, cursor, running ? rate : 0), false, true);
         if (running) redraw();
     }
 
     function togglePlay() {
         if (mode !== 'paused') return seek(cursor, true);
-        if (cursor >= last) cursor = first;
+        if (cursor >= last) cursor = Math.max(first, last - 1200);
         setMode('playing');
         rate = 60 * speed;
         redraw();
@@ -247,7 +316,7 @@ export function replay(state, initial, load, redraw) {
         const button = event.currentTarget;
         seek(cursor, true);
         try {
-            await navigator.clipboard.writeText(location.href);
+            await navigator.clipboard.writeText(address().href.replaceAll('%3A', ':'));
             button.textContent = 'Copied';
         } catch {
             button.textContent = 'Copy failed';
@@ -256,6 +325,7 @@ export function replay(state, initial, load, redraw) {
     };
 
     function skip(event) {
+        if (event.type === 'keydown' && !['Escape', ' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
         if (mode !== 'intro' || event.target.closest('#play, #copy-link, #live, #scrub')) return;
         close();
     }
@@ -273,8 +343,8 @@ export function replay(state, initial, load, redraw) {
         }
         if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
         event.preventDefault();
-        seek(cursor + (event.key === 'ArrowLeft' ? -60 : 60), true);
+        seek(cursor + (event.key === 'ArrowLeft' ? -60 : 60), !event.repeat);
     });
     replace(initial, true);
-    return { step, replace };
+    return { step, replace, suspend() { previous = null; } };
 }

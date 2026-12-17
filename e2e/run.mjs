@@ -693,10 +693,20 @@ async function run() {
                     await mouse('mousePressed', slider.x);
                     await mouse('mouseMoved', slider.x + slider.width / 3);
                     await mouse('mouseReleased', slider.x + slider.width / 3);
-                    const linked = await tab.evaluate("new URL(location.href).searchParams.get('t')");
+                    const linked = await tab.evaluate(`(async () => {
+                        const end = performance.now() + 1500;
+                        const stamp = () => new URL(location.href).searchParams.get('t');
+                        while (performance.now() < end && stamp() !== document.querySelector('#frame-time').dateTime) await new Promise(requestAnimationFrame);
+                        return stamp();
+                    })()`);
                     assert.ok(Date.parse(linked) > at * 1000);
                     assert.equal(await tab.evaluate("document.querySelector('#frame-time').dateTime"), linked);
-                    assert.equal(await tab.evaluate("document.querySelector('#live').click(); new URL(location.href).searchParams.has('t')"), false);
+                    assert.equal(await tab.evaluate(`(async () => {
+                        document.querySelector('#live').click();
+                        const end = performance.now() + 1500;
+                        while (performance.now() < end && new URL(location.href).searchParams.has('t')) await new Promise(requestAnimationFrame);
+                        return new URL(location.href).searchParams.has('t');
+                    })()`), false);
                     assert.deepEqual(tab.problems, []);
                 } finally {
                     await tab.close();

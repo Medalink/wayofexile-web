@@ -87,10 +87,10 @@ function feed(map) {
     const { momentum24h: { history, delta }, stats } = map.data;
     const rows = history.map(sample => `<tr><td>${new Date(sample.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
         ${names.map(name => `<td>${sample.counts[name]}</td>`).join('')}</tr>`);
-    return `<h2>Territory momentum · 24h</h2>
+    const momentum = map.data.historical ? '' : `<h2>Territory momentum · 24h</h2>
         ${!delta ? '<p class="muted">Collecting 24 hours of history.</p>' : ''}
-        ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th>${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}
-        <h3>Top Castle Lords</h3>
+        ${history.length > 1 ? `<table><thead><tr><th>Time</th>${names.map(n => `<th>${n}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>` : ''}`;
+    return `${momentum}<h3>Top Castle Lords</h3>
         ${stats.topAccounts.map(a => `<div class="war-lord">${owner(a.account)}<span>${a.castles} held · ${num(a.commanders)} commanders</span></div>`).join('') || '<p>No castles held.</p>'}
         <h3>Recent events</h3>${events(map)}`;
 }
@@ -105,7 +105,7 @@ export function standings(map) {
     const { stats, momentum24h, league } = map.data;
     const commanders = num(stats.totalCommanders) + ' commanders';
     if ($('#commanders').textContent !== commanders) $('#commanders').textContent = commanders;
-    const key = [league.slug, map.data.historical, map.data.meta.sourceUpdatedAt, map.data.meta.fetchedAt].join('/');
+    const key = [league.slug, map.data.historical, ...names.map(n => stats.factions[n].castles), map.data.meta.sourceUpdatedAt, map.data.meta.fetchedAt].join('/');
     if ($('#updated').dataset.key === key) return;
     $('#updated').dataset.key = key;
     for (const link of document.querySelectorAll('[data-league]')) {
@@ -116,7 +116,7 @@ export function standings(map) {
         const name = row.dataset.standing;
         const count = stats.factions[name].castles;
         row.querySelector('b').textContent = count;
-        row.querySelector('span').textContent = momentum24h.delta ? change(momentum24h.delta[name]) : '';
+        row.querySelector('span').textContent = !map.data.historical && momentum24h.delta ? change(momentum24h.delta[name]) : '';
         $('.war-share').children[i].style.flexGrow = count;
     });
     $('#sieges').textContent = stats.underAttackCount + ' under attack';

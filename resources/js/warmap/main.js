@@ -38,19 +38,20 @@ function start(initial) {
     };
     let frame, inView = true;
     function redraw() {
-        if (!frame && inView) frame = requestAnimationFrame(render);
+        if (!frame && inView && !document.hidden) frame = requestAnimationFrame(render);
     }
     const draw = renderer(redraw);
     const labels = overlay($('#labels'), redraw);
     const cam = camera(stage, state, redraw, point => select(point, false));
     new IntersectionObserver(([entry]) => {
         inView = entry.isIntersecting;
+        if (!inView) timeline.suspend();
         redraw();
     }).observe(stage);
 
     function render(time) {
         frame = null;
-        if (!inView) return;
+        if (!inView || document.hidden) return;
         timeline.step(time);
         const moving = cam.step(time);
         const v = cam.view;
@@ -96,7 +97,7 @@ function start(initial) {
 
     function load(map, reset = false, rendering = false) {
         state.map = map;
-        state.hover = reset ? null : map.byIndex.get(state.hover?.index);
+        state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
         if (reset || (!state.replaying && !map.byIndex.has(state.anchorIndex))) state.anchorIndex = null;
         const selection = reset ? map.data.stats.hotspots[0]?.index : state.selected?.index;
         state.selected = map.byIndex.get(selection);
@@ -105,6 +106,10 @@ function start(initial) {
         if (reset) cam.fitBounds(null, true);
     }
     const timeline = replay(state, initial, load, redraw);
+    document.addEventListener('visibilitychange', () => {
+        timeline.suspend();
+        redraw();
+    });
     let pending = false;
     async function refresh(slug) {
         if (pending) return;

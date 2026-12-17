@@ -77,7 +77,7 @@ final class PersistWarmapSnapshotAction
             return 0;
         }
 
-        $events = CastleGraph::diffSnapshots($previous->castles, $snapshot->castles, $snapshot->source_updated_at);
+        $events = CastleGraph::diffSnapshots($previous->castles, $snapshot->castles, $snapshot->source_updated_at, $previous->source_updated_at);
         WarmapEvent::query()->where('snapshot_id', $snapshot->id)->delete();
         if ($events !== []) {
             WarmapEvent::query()->insert(array_map(
