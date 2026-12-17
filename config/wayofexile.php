@@ -27,6 +27,14 @@ return [
     'max_characters_per_install' => max(1, (int) env('WAYOFEXILE_MAX_CHARACTERS_PER_INSTALL', 50)),
     'stats_cache_seconds' => max(0, (int) env('WAYOFEXILE_STATS_CACHE_SECONDS', 30)),
     'trusted_proxies' => $trustedProxies,
+    'warmap' => [
+        'api_base_url' => rtrim((string) env('WAYOFEXILE_WARMAP_API_BASE_URL', 'https://web.poecdn.com/api/endgame-castles'), '/'),
+        'cache_seconds' => max(0, (int) env('WAYOFEXILE_WARMAP_CACHE_SECONDS', 60)),
+        'sync_timeout_seconds' => max(2, (int) env('WAYOFEXILE_WARMAP_SYNC_TIMEOUT_SECONDS', 10)),
+        'auto_sync' => filter_var(env('WAYOFEXILE_WARMAP_AUTO_SYNC', true), FILTER_VALIDATE_BOOL),
+        'retention_snapshot_days' => max(1, (int) env('WAYOFEXILE_WARMAP_RETENTION_SNAPSHOT_DAYS', 14)),
+        'retention_event_days' => max(1, (int) env('WAYOFEXILE_WARMAP_RETENTION_EVENT_DAYS', 30)),
+    ],
     'rates' => [
         'register_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_REGISTER_PER_HOUR', 20)),
         'sync_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_SYNC_PER_MINUTE', 30)),

@@ -4,6 +4,8 @@ namespace App\Actions\Maintenance;
 
 use App\Models\LinkCode;
 use App\Models\SyncLog;
+use App\Models\WarmapEvent;
+use App\Models\WarmapSnapshot;
 use Illuminate\Support\Facades\DB;
 
 final class PruneStaleDataAction
@@ -14,7 +16,10 @@ final class PruneStaleDataAction
         $syncCutoff = $now->copy()->subDays(max(1, $syncLogDays));
         $codeCutoff = $now->copy()->subDays(max(1, $linkCodeDays));
 
-        return DB::transaction(static function () use ($syncCutoff, $codeCutoff): PruneStaleDataResult {
+        $snapshotCutoff = $now->copy()->subDays((int) config('wayofexile.warmap.retention_snapshot_days'));
+        $eventCutoff = $now->copy()->subDays((int) config('wayofexile.warmap.retention_event_days'));
+
+        return DB::transaction(static function () use ($syncCutoff, $codeCutoff, $snapshotCutoff, $eventCutoff): PruneStaleDataResult {
             $syncLogsDeleted = SyncLog::query()
                 ->where('created_at', '<', $syncCutoff)
                 ->delete();
@@ -26,9 +31,16 @@ final class PruneStaleDataAction
                 })
                 ->delete();
 
+            $events = WarmapEvent::query()->where('occurred_at', '<', $eventCutoff)->delete();
+            $expired = WarmapSnapshot::query()->where('source_updated_at', '<', $snapshotCutoff);
+            $snapshots = (clone $expired)->whereNotNull('castles')->update(['castles' => null]);
+            $expired->whereNotIn('id', WarmapEvent::query()->select('snapshot_id'))->delete();
+
             return new PruneStaleDataResult(
                 syncLogsDeleted: $syncLogsDeleted,
                 linkCodesDeleted: $linkCodesDeleted,
+                warmapEventsDeleted: $events,
+                warmapSnapshotsDeleted: $snapshots,
             );
         });
     }

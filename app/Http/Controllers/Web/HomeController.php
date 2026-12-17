@@ -2,20 +2,22 @@
 
 namespace App\Http\Controllers\Web;
 
-use App\Actions\Character\ListCharactersAction;
+use App\Actions\GetHomeAction;
+use App\Http\Requests\HomeQueryRequest;
 use App\Support\HomePage;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\Request;
 
 final class HomeController
 {
-    public function __invoke(Request $request, ListCharactersAction $action): View
+    public function __invoke(HomeQueryRequest $request, GetHomeAction $action): View
     {
-        $search = is_string($request->query('q')) ? trim($request->query('q')) : '';
-        $result = $action->handle(search: $search !== '' ? $search : null, limit: 60);
+        $search = $request->string('q')->trim()->toString();
+        $home = $action->handle($search);
+        $result = $home->characters;
 
         return view('home', [
             'page' => HomePage::from($result),
+            'warmapSummary' => $home->warmapSummary,
             'totalCharacters' => $result->totalCharacters,
             'totalMapsCompleted' => $result->totalMapsCompleted,
             'totalSyncs' => $result->totalSyncs,

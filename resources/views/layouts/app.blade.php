@@ -22,6 +22,7 @@
 
         <nav class="top-nav" aria-label="Site">
             <a href="{{ route('home') }}" @if(request()->routeIs('home', 'characters.show')) aria-current="page" @endif>Characters</a>
+            <a href="{{ route('warmap') }}" @if(request()->routeIs('warmap')) aria-current="page" @endif>War Map</a>
             <a href="{{ route('link.show') }}" @if(request()->routeIs('link.*')) aria-current="page" @endif>Link app</a>
             <a href="{{ route('privacy') }}" @if(request()->routeIs('privacy')) aria-current="page" @endif>API</a>
         </nav>
@@ -32,6 +33,7 @@
             <summary class="btn" data-quiet data-small>Menu</summary>
             <nav class="top-menu-list" aria-label="Site mobile">
                 <a href="{{ route('home') }}" @if(request()->routeIs('home', 'characters.show')) aria-current="page" @endif>Characters</a>
+                <a href="{{ route('warmap') }}" @if(request()->routeIs('warmap')) aria-current="page" @endif>War Map</a>
                 <a href="{{ route('link.show') }}" @if(request()->routeIs('link.*')) aria-current="page" @endif>Link app</a>
                 <a href="{{ route('privacy') }}" @if(request()->routeIs('privacy')) aria-current="page" @endif>API</a>
                 <a href="{{ config('wayofexile.download_url') }}" target="_blank" rel="noopener noreferrer">Download v{{ config('wayofexile.release_version') }}</a>
@@ -57,7 +59,7 @@
 
 <footer class="foot">
     <div class="wrap foot-inner">
-        <span>Numbers come from players who chose to upload. <a href="{{ route('privacy') }}">API and privacy</a> · v{{ config('wayofexile.release_version') }}</span>
+        <span>Character stats come from players who chose to upload. <a href="{{ route('privacy') }}">API and privacy</a> · v{{ config('wayofexile.release_version') }}</span>
         <span>Not affiliated with or endorsed by Grinding Gear Games.</span>
     </div>
 </footer>

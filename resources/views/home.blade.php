@@ -79,6 +79,36 @@
 </section>
 
 <div class="wrap">
+    @if($warmapSummary !== null)
+        <section class="war-strip" aria-labelledby="war-heading">
+            <div class="war-heading">
+                <h2 id="war-heading">Conquerors of Wraeclast</h2>
+                <span class="chip" @if($warmapSummary->sieges) data-tone="pending" @endif>
+                    {{ $warmapSummary->sieges }} active {{ Str::plural('siege', $warmapSummary->sieges) }}
+                </span>
+                <span class="muted">Softcore · <time datetime="{{ $warmapSummary->updatedAt }}">{{ \Carbon\CarbonImmutable::parse($warmapSummary->updatedAt)->diffForHumans() }}</time></span>
+            </div>
+            <div class="war-territory" aria-hidden="true">
+                @foreach(\App\Enums\WarmapFaction::cases() as $faction)
+                    <span style="width: {{ $warmapSummary->counts[$faction->value] }}%; background: color-mix(in oklab, {{ $faction->color() }} 90%, var(--sd-fg))"></span>
+                @endforeach
+            </div>
+            <ul class="war-counts" aria-label="Castles held">
+                @foreach(\App\Enums\WarmapFaction::cases() as $faction)
+                    <li>
+                        <i class="cls" style="--cls: color-mix(in oklab, {{ $faction->color() }} 90%, var(--sd-fg))" aria-hidden="true"></i>
+                        {{ $faction->value }}
+                        <strong class="num">{{ $warmapSummary->counts[$faction->value] }}</strong>
+                        @if($warmapSummary->delta !== null)
+                            <span class="muted">{{ sprintf('%+d', $warmapSummary->delta[$faction->value]) }} in 24h</span>
+                        @endif
+                    </li>
+                @endforeach
+            </ul>
+            <a class="btn" data-small data-quiet href="{{ route('warmap') }}">Open War Map</a>
+        </section>
+    @endif
+
     <section class="sec sec-first" aria-labelledby="h-path">
         <div class="sec-head">
             <h2 id="h-path">Synced characters on the path to level 100</h2>
