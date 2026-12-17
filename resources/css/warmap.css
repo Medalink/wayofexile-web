@@ -1,14 +1,17 @@
 .war {
+  --panel: #141312;
+  --line: #564634;
+  --accent: #ffd394;
   --pad: clamp(16px, 2vw, 32px);
   display: flex;
   flex-direction: column;
   min-block-size: calc(100dvh - var(--top-h));
   font-size: var(--text-base);
   font-variant-numeric: tabular-nums;
-  background: var(--sd-canvas);
+  background: var(--panel);
 }
 
-.war [hidden] { display: none; }
+.war [hidden], #tactical-summary[hidden], #intel[hidden] { display: none; }
 
 .war :where(button, input, .war-switch a) {
   display: inline-flex;
@@ -18,7 +21,7 @@
   min-inline-size: 0;
   min-block-size: 36px;
   padding: 6px 12px;
-  border: 1px solid var(--hair2);
+  border: 1px solid var(--line);
   border-radius: var(--sd-radius-control);
   background: var(--sd-tone-1);
   color: var(--sd-fg);
@@ -55,24 +58,32 @@
   gap: 10px;
 }
 
-.war-header, .war-stats, .war-tools {
-  padding-inline: var(--pad);
-}
-
-.war-header { padding-block: 15px 9px; gap: 20px; }
-.war h1 { font-size: clamp(22px, 2.1vw, 34px); line-height: 1.2; }
-.war h1 span { color: var(--sd-fg-muted); font-weight: 500; }
-.war-update, .war-total { margin-inline-start: auto; color: var(--sd-fg-muted); font-size: 14px; }
+.war-header { padding: 12px 20px; gap: 12px; border-bottom: 1px solid var(--line); }
+.war h1 { font: 500 28px/1.2 Georgia, serif; color: #ffe3b0; margin-right: 12px; }
+.war-update, .war-total { margin-inline-start: auto; color: #d0c9c1; font-size: 14px; }
 .war-switch { gap: 4px; }
-.war-stats { gap: 24px; padding-block: 6px 15px; }
-.war-stats [data-standing] { display: flex; align-items: center; gap: 8px; }
-.war-stats b { font-size: 20px; }
-.war-stats [data-standing] span { color: var(--sd-fg-muted); font-size: 14px; }
-.war-stats [data-standing] span:empty { display: none; }
-.war-total { gap: 18px; font-size: 16px; }
-#sieges { color: color-mix(in oklab, var(--sd-danger) 55%, var(--sd-fg)); }
-.war-share { display: flex; block-size: 5px; background: var(--hair); }
-.war-share i { flex-basis: 0; background: var(--team); }
+.war-header button, .war-header .war-switch a[aria-current] { color: var(--accent); }
+.war-header button[aria-pressed=true], .war-header .war-switch a[aria-current] { border-color: #ba9664; background: #493420; }
+.war-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; gap: 0; }
+.war-stats [data-standing] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 18px;
+  min-height: 64px;
+  border-bottom: 3px solid var(--team);
+  border-right: 1px solid #000;
+  background: linear-gradient(95deg, #100f0cf0, #100f0c66 58%, #100f0ce0),var(--painting) center 36% / cover;
+}
+.war-stats [data-filter] { font: 500 21px Georgia, serif; color: #ffe3b0; background: none; border: 0; padding: 0; text-shadow: 0 1px 4px black; }
+.war-stats [data-filter][aria-pressed=true] { text-decoration: underline; }
+.war-stats b { font: 500 30px Georgia, serif; }
+.ranks { display: flex; align-items: center; justify-content: center; font: 600 14px/1.3 var(--sd-font-sans, system-ui); color: #fff1dc; }
+.ranks button { padding: 3px 9px; min-inline-size: 0; background: none; border: none; color: #dae0e5; }
+.ranks button:first-child { color: color-mix(in srgb, var(--team) 60%, white); font-size: 17px; }
+.war-total { position: absolute; inset: auto auto 20px 195px; pointer-events: none; gap: 12px; background: #151412; padding: 6px 12px; }
+#sieges { color: #ff978a; }
 
 .war :is(button, [data-standing]) i {
   display: inline-block;
@@ -85,7 +96,7 @@
 .war :is([data-standing=Maraketh], [data-filter=Maraketh]) i { clip-path: polygon(50% 0,100% 100%,50% 74%,0 100%); transform: none; }
 .war :is([data-standing=Karui], [data-filter=Karui]) i { clip-path: polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%); }
 
-.war-tools { gap: 6px; padding-block: 12px; }
+.war-tools { gap: 6px; padding: 10px var(--pad); }
 #castle-search { inline-size: 190px; flex: 1 1 auto; }
 .war-tools button { padding-inline: 9px; }
 #collapse { margin-inline-start: auto; }
@@ -107,7 +118,34 @@
   isolation: isolate;
 }
 
-.war-viewport { position: relative; flex: 1; }
+.war-viewport { position: relative; flex: 1; container-type: inline-size; }
+#tactical-summary {
+  position: absolute;
+  inset: 12px 12px auto;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  pointer-events: none;
+  font: 600 14px/1.5 var(--sd-font-sans, system-ui);
+  color: #fff4e1;
+}
+#leaders, .war-key { background: #191715; padding: 6px 10px; }
+#leaders { width: min(310px,100%); margin: 0; padding-block: 3px; }
+#leaders summary { min-block-size: 24px; color: #fff4e1; pointer-events: auto; }
+#leaders summary span { float: right; color: #cdc2b4; }
+#leaders button { display: grid; grid-template-columns: 38px 1fr auto; width: 100%; min-block-size: 24px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; pointer-events: auto; }
+@media (hover: hover) {
+  #leaders button:hover { background: #36302a; }
+}
+#leaders button span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff4e1; }
+.war-key { display: grid; text-align: end; gap: 2px; }
+.war-key span:first-child { color: #ff9686; }
+.war-key span:last-child { color: #d5b8f4; }
+@container (max-width: 720px) {
+  .war-key, #leaders:not([open]) summary span { display: none; }
+  #leaders:not([open]) { width: fit-content; }
+}
+
 .war-stats b, .war th, .war [data-faction]:not([data-faction=""]) {
   color: color-mix(in srgb, var(--team) 68%, var(--sd-fg));
 }
@@ -178,7 +216,7 @@
   touch-action: none;
   cursor: grab;
   outline-offset: -3px;
-  background: radial-gradient(ellipse at center, #19202a, #070b10);
+  background: #504630;
 }
 .war-stage:active { cursor: grabbing !important; }
 .war-stage canvas { pointer-events: none; }
@@ -192,7 +230,7 @@
   font: 600 14px/1.4 var(--sd-font-mono);
 }
 
-#map-status { inset: auto auto 20px 16px; background: color-mix(in oklab, var(--sd-tone-1) 85%, transparent); padding: 6px 10px; }
+#map-status { inset: auto auto 20px 16px; background: #151412; padding: 6px 10px; }
 
 #intel {
   display: grid;
@@ -304,31 +342,31 @@
 #my-account, .war table { inline-size: 100%; }
 .war table { font-size: 14px; text-align: end; }
 
+@media (max-width: 1080px) {
+  .war-header { padding: 10px; gap: 6px; }
+  .war-header h1 { font-size: 23px; margin: 0; }
+  .war-header .war-switch { margin-left: auto; }
+  .war-header #castle-search { flex: 1 0 100%; order: 5; }
+  .war-update { display: contents; }
+  #updated { flex-basis: 100%; text-align: center; order: 8; }
+  .war-header button { flex: 1; order: 6; }
+  .war-header :is(button,a) { padding: 5px 8px; }
+  .war-stats [data-standing] { padding: 5px 2px; gap: 4px; flex-wrap: wrap; justify-content: center; }
+  .war-stats [data-filter] { font-size: 16px; gap: 4px; }
+  .war-stats b { font-size: 20px; }
+  .ranks { flex-basis: 100%; min-height: 30px; text-align: center; }
+  .ranks button, .ranks button:first-child { font-size: 14px; min-block-size: 30px; padding: 0 5px; }
+}
 @media (max-width: 960px) {
-  .war-header, .war-stats { gap: 10px 14px; }
-  .war :is(button, input, .war-switch a), .war button.war-owner { min-block-size: 44px; min-inline-size: 44px; }
-  .war-map { scroll-margin-block-start: var(--top-h); }
+  .war :is(button, input, .war-switch a):not(.war-stats button, #leaders button) { min-block-size: 44px; }
+  .war-map { scroll-margin-block-start: var(--top-h); block-size: max(400px, 100dvh - var(--map-top, 310px)); flex: none; }
   .war-workspace { flex-direction: column; flex: auto; }
-  .war-map { flex: none; block-size: clamp(360px, 54dvh, 580px); }
   #intel { flex: auto; border: 0; }
   .war [role=tabpanel] { contain: none; overflow: visible; }
-  .war-stats { justify-content: space-between; }
-  .war-update, .war-total { margin-inline-start: 0; }
-  .war-header { justify-content: space-between; }
-  #collapse { display: none; }
-  .war-workspace #intel[hidden] { display: grid; }
+  .war-tools { padding: 6px; }
 }
-
-@media (max-width: 600px) {
-  .war-header { padding-block: 10px 4px; gap: 6px; }
-  .war h1 { font-size: 22px; }
-  .war-header :is(a,button), .war-tools button { padding: 6px 9px; }
-  .war-update { inline-size: 100%; justify-content: space-between; }
-  .war-stats { gap: 6px; padding-block-end: 10px; }
-  .war-stats [data-standing] { font-size: 14px; gap: 5px; }
-  .war-stats b { font-size: 16px; }
-  .war-total { font-size: 14px; justify-content: space-between; inline-size: 100%; }
-  .war-tools { gap: 5px; padding-block: 10px; }
+@media (max-width: 720px) {
+  .war-total { inset: auto 10px 72px 10px; justify-content: space-between; }
   .war-tools button { padding-inline: 7px; flex: 1 0 auto; }
   .war-map:has(#timeline:not([hidden])) { min-block-size: 540px; }
   #timeline { padding: 8px 12px; gap: 4px; }
@@ -337,9 +375,6 @@
   #local-time { grid-column: 1; }
   #flips { grid-area: 1 / 2; }
   #timeline button { padding-inline: 8px; flex: auto; min-inline-size: 44px; }
-  .war-tools #castle-search { flex: 1 1 100%; }
-  #castle-search { inline-size: auto; }
-  .war-map { block-size: max(330px, 100dvh - var(--map-top, 440px)); }
   .war-controls { inset: auto 10px 10px auto; }
-  #map-status { inset: 12px auto auto 10px; }
+  #map-status { inset: auto auto 16px 10px; padding: 6px; }
 }

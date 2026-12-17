@@ -1,3 +1,4 @@
+import { tactics } from './tactics.js';
 import { buildMap, names } from './model.js';
 
 export const iso = seconds => new Date(Math.floor(seconds) * 1000).toISOString().replace('.000Z', 'Z');
@@ -45,9 +46,10 @@ function transfers(previous, next) {
 }
 
 function ownership(left, t) {
-    const end = left.early.findLastIndex(e => e.at <= t);
+    let end = left.early.length - 1;
+    while (end >= 0 && left.early[end].at > t) end--;
     if (end < 0) return left;
-    if (left.intermediate?.end === end) return left.intermediate;
+    if (left.intermediate?.[end]) return left.intermediate[end];
     const byIndex = new Map(left.byIndex);
     for (let i = 0; i <= end; i++) {
         const e = left.early[i];
@@ -61,8 +63,9 @@ function ownership(left, t) {
         return { ...c, uncapturedNeighbors, enemyNeighborCount, allyNeighborCount, frontline: enemyNeighborCount > 0 };
     });
     const geometry = end === left.early.length - 1 && left.finalGeometry ? left.finalGeometry : {};
-    left.intermediate = { end, castles, geometry };
-    return left.intermediate;
+    left.intermediate ??= [];
+    left.intermediate[end] = { castles, geometry };
+    return left.intermediate[end];
 }
 
 export function timeline(live, window) {
@@ -86,7 +89,8 @@ export function timeline(live, window) {
         previous = { at, castles, byIndex, geometry, early: [], columns: [] };
         frames.push(previous);
     }
-    return { frames, live, events, feed: window.events };
+    const feed = window.events.map(event => ({ at: Date.parse(event.occurred_at) / 1000, event }));
+    return { frames, live, events, feed, latest: Date.parse(live.meta.sourceUpdatedAt) / 1000 };
 }
 
 export function snapshot(live) {
@@ -94,63 +98,89 @@ export function snapshot(live) {
     return timeline(live, { frames: [{ at, changes: live.castles, removed: [] }], events: live.events });
 }
 
-function stats(castles, palette) {
-    const factions = Object.fromEntries(names.map(name => [name, {
-        color: palette[name].color, stronghold: palette[name].stronghold, castles: 0, commanders: 0, underAttack: 0, frontline: 0,
-    }]));
-    const accounts = new Map();
-    let totalCommanders = 0, underAttackCount = 0, bloodmoonCount = 0;
-    for (const c of castles) {
-        const faction = factions[c.faction];
+function prepare(live, owners, left, right) {
+    const data = {
+        ...live, castles: owners.castles, events: [],
+        meta: { ...live.meta, sourceUpdatedAt: left.at ? iso(left.at) : null, castleCount: owners.castles.length },
+    };
+    const map = buildMap(data, owners.geometry.cells);
+    owners.geometry.cells = map.cells;
+    map.tactics = tactics(map.castles);
+    map.transitions = [];
+    map.columns = left.columns;
+    const factions = Object.fromEntries(names.map(name => [name, { ...live.stats.factions[name], castles: 0, commanders: 0 }]));
+    const accounts = new Map(), samples = [];
+    let underAttackCount = 0;
+    for (const castle of map.castles) {
+        const faction = factions[castle.faction];
         faction.castles++;
-        faction.commanders += c.commanders;
-        faction.underAttack += Number(c.flags.UnderAttack);
-        faction.frontline += Number(c.frontline);
-        totalCommanders += c.commanders;
-        underAttackCount += Number(c.flags.UnderAttack);
-        bloodmoonCount += Number(c.flags.Bloodmoon);
-        const account = accounts.get(c.account) ?? { account: c.account, castles: 0, commanders: 0 };
+        underAttackCount += Number(castle.flags.UnderAttack);
+        const account = accounts.get(castle.account) ?? { account: castle.account, castles: 0, commanders: 0, order: accounts.size };
         account.castles++;
-        account.commanders += c.commanders;
-        accounts.set(c.account, account);
+        accounts.set(castle.account, account);
+        const from = left.byIndex.get(castle.index), next = right?.byIndex.get(castle.index);
+        const interpolate = next && next !== from && from?.faction === next.faction && from.account === next.account;
+        samples.push({ castle, account, faction, from, next: interpolate ? next : null });
     }
-    const topAccounts = [...accounts.values()].sort((a, b) => b.castles - a.castles || b.commanders - a.commanders).slice(0, 12);
-    const hotspots = castles.toSorted((a, b) => b.commanders - a.commanders).slice(0, 10);
-    return { factions, totalCommanders, underAttackCount, bloodmoonCount, topAccounts, hotspots };
+    const lords = [...accounts.values()];
+    data.stats = { factions, topAccounts: [], totalCommanders: 0, underAttackCount };
+    return { map, samples, lords, effects: [] };
 }
 
-export function stateAt({ frames, live, events, feed }, time, effectDuration) {
+const byHoldings = (a, b) => b.castles - a.castles || b.commanders - a.commanders || a.order - b.order;
+
+function interpolate(frame, fraction) {
+    const { map, samples, lords } = frame;
+    const { stats } = map.data;
+    for (const name of names) stats.factions[name].commanders = 0;
+    for (const lord of lords) lord.commanders = 0;
+    stats.totalCommanders = 0;
+    for (const { castle, account, faction, from, next } of samples) {
+        if (next) {
+            castle.relative_strength = from.relative_strength + (next.relative_strength - from.relative_strength) * fraction;
+            castle.commanders = Math.round(from.commanders + (next.commanders - from.commanders) * fraction);
+        }
+        faction.commanders += castle.commanders;
+        account.commanders += castle.commanders;
+        stats.totalCommanders += castle.commanders;
+    }
+    lords.sort(byHoldings);
+    for (let i = 0; i < Math.min(12, lords.length); i++) stats.topAccounts[i] = lords[i];
+    map.fraction = fraction;
+}
+
+export function stateAt({ frames, live, events, feed, latest }, time, effectDuration) {
     const t = Math.max(frames[0].at, Math.min(frames.at(-1).at, time));
-    const i = frames.findLastIndex(frame => frame.at <= t);
+    let i = frames.length - 1;
+    while (i && frames[i].at > t) i--;
     const left = frames[i], right = frames[i + 1];
     const owners = ownership(left, t);
-    const fraction = right ? (t - left.at) / (right.at - left.at) : 0;
-    const castles = owners.castles.map(c => {
-        const before = left.byIndex.get(c.index), next = right?.byIndex.get(c.index);
-        if (!next || next === before || !fraction || before?.faction !== next.faction || before.account !== next.account) return c;
-        return {
-            ...c,
-            relative_strength: before.relative_strength + (next.relative_strength - before.relative_strength) * fraction,
-            commanders: Math.round(before.commanders + (next.commanders - before.commanders) * fraction),
-        };
-    });
-    const stamp = iso(t);
-    const historical = Boolean(live.meta.sourceUpdatedAt) && stamp !== live.meta.sourceUpdatedAt;
-    const map = buildMap({
-        ...live, historical, castles, stats: stats(castles, live.stats.factions),
-        meta: { ...live.meta, sourceUpdatedAt: left.at ? iso(left.at) : null, castleCount: castles.length },
-        events: historical ? feed.filter(e => e.occurred_at <= stamp).slice(0, 40) : live.events,
-    }, owners.geometry.cells);
-    owners.geometry.cells = map.cells;
+    const frame = owners.playback ??= prepare(live, owners, left, right);
+    const { map, effects } = frame;
+    interpolate(frame, right ? (t - left.at) / (right.at - left.at) : 0);
     map.time = t;
-    map.columns = left.columns;
-    map.fraction = fraction;
-    map.transitions = [];
+    map.data.historical = Boolean(latest) && Math.floor(t) !== latest;
+    const rows = map.data.events;
+    rows.length = 0;
+    if (map.data.historical) {
+        for (const item of feed) {
+            if (item.at <= t) rows.push(item.event);
+            if (rows.length === 40) break;
+        }
+    } else {
+        for (const event of live.events) rows.push(event);
+    }
+    map.tactics.update(map);
+    map.transitions.length = 0;
     for (const change of events) {
         const duration = effectDuration(change);
         const offset = time - change.at;
         if (offset >= -.4 * duration && offset < .6 * duration) {
-            map.transitions.push({ ...change, offset, duration });
+            const effect = effects[map.transitions.length] ??= {};
+            Object.assign(effect, change);
+            effect.offset = offset;
+            effect.duration = duration;
+            map.transitions.push(effect);
         }
     }
     return map;

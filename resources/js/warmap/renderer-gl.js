@@ -17,7 +17,7 @@ export async function image(name) {
     return img;
 }
 
-export async function rendererGL(gl, manifest, redraw, current) {
+export async function rendererGL(gl, manifest, redraw, current, fallback) {
     const files = Object.entries(manifest.files);
     async function load(names) {
         const assets = {};
@@ -44,7 +44,7 @@ export async function rendererGL(gl, manifest, redraw, current) {
             try {
                 await task();
             } catch (error) {
-                console.warn('War Map art unavailable', error);
+                if (current()) fallback(error);
             } finally {
                 loading--;
                 if (current()) redraw();
@@ -52,19 +52,19 @@ export async function rendererGL(gl, manifest, redraw, current) {
         });
     }
     async function loadProps() {
-        const names = ['construction', 'catapult', 'tent'];
+        const names = ['construction', 'catapult', 'tent', 'pine', 'rock'];
         Object.assign(assets, await load(names));
         if (!current()) return;
         models.install(names);
     }
     function loadEffects(names) {
-        return Promise.allSettled(names.map(async name => {
+        return Promise.all(names.map(async name => {
             const source = await image(name + '.webp');
             if (current()) fx.sheets[name] = texture(gl, source);
         }));
     }
     return (state, view, time, changed) => {
-        if (changed) models.update(state.sites, view);
+        if (changed) models.update(state.sites, view, state.map.cells);
         gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
         gl.clearColor(.028, .043, .061, 1);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -75,7 +75,6 @@ export async function rendererGL(gl, manifest, redraw, current) {
         if (props) {
             props = false;
             defer(loadProps);
-            defer(() => loadEffects(['fog1', 'fog3']));
         }
         if (pending && !state.reducedMotion) {
             pending = false;

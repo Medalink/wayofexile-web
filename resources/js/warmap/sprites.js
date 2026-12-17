@@ -9,7 +9,7 @@ uniform vec2 grid;
 uniform sampler2D sheet;
 out vec2 uv;
 flat out vec2 cell;
-flat out float lod;
+flat out float lod, phase;
 out vec4 color;
 void main(){
     uv = vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
@@ -21,6 +21,7 @@ void main(){
     vec2 texels = vec2(textureSize(sheet, 0)) / grid;
     lod = clamp(log2(max(texels.x / box.z, texels.y / box.w)), 0., 4.);
     color = tint;
+    phase = pose.x;
 }`;
 
 const fragment = `
@@ -29,7 +30,7 @@ uniform vec2 grid;
 uniform int mode;
 in vec2 uv;
 flat in vec2 cell;
-flat in float lod;
+flat in float lod, phase;
 in vec4 color;
 out vec4 frag;
 
@@ -54,6 +55,30 @@ vec4 soldier(vec2 p) {
 }
 
 void main(){
+    if (mode==7) {
+        float x = uv.x, y = uv.y;
+        float mast = abs(x-.06);
+        vec3 gold = vec3(1.,.80,.42);
+        if (mast < .025 || length((uv-vec2(.06,.065))*vec2(1.,1.34))<.054) {
+            frag = vec4(mast < .012 ? gold : gold*.47,color.a);
+            return;
+        }
+        float wave = sin(x*6.-phase)*.065*x+.05*x;
+        float v = (y-.115-wave)*2.17;
+        float tail = 1.-.23*(1.-abs(v*2.-1.));
+        if (v<0. || v>1. || x<.06 || x>tail) discard;
+        float fold = .89+.29*cos(x*10.-phase)+.08*cos(x*20.-phase);
+        float rune = abs(x-.34)*1.75+abs(v-.5);
+        vec3 cloth = min(min(v,1.-v),tail-x)<.046 || (rune<.31 && rune>.18) ? gold : color.rgb;
+        frag = vec4(cloth*fold*1.13,color.a);
+        return;
+    }
+    if (mode==5) {
+        vec2 p = uv*2.-1.;
+        float d = dot(p,p) + .11*sin(p.y*23.+phase)*cos(p.x*19.);
+        frag = vec4(color.rgb,color.a*(1.-smoothstep(.02,.86,d)));
+        return;
+    }
     if (mode==6) {
         frag = soldier(uv*2.-1.);
         return;
@@ -65,7 +90,7 @@ void main(){
     if(mode==2)c = vec4(c.r*2.6,c.r*c.r*1.75,pow(c.r,4.)*.7,1.);
     if(mode==3)c = vec4(1.,1.,1.,max(c.r,c.b));
     if(mode==4)c = vec4(1.);
-    if(mode==2 || mode==5) c.a *= 1.-smoothstep(.6,1.,max(abs(delta.x),abs(delta.y)));
+    if(mode==2) c.a *= 1.-smoothstep(.6,1.,max(abs(delta.x),abs(delta.y)));
     frag = c*color;
 }`;
 
@@ -100,7 +125,7 @@ export function sprites(gl, manifest) {
             data[i + 5] = g;
             data[i + 6] = b;
             data[i + 7] = alpha;
-            data[i + 8] = file ? Math.floor((phase - Math.floor(phase)) * file.frames) : 0;
+            data[i + 8] = file ? Math.floor((phase - Math.floor(phase)) * file.frames) : phase;
             data[i + 9] = angle;
         }
         add.draw = view => {

@@ -1,5 +1,4 @@
-import { bayRadius, outerRadius } from './cells.js';
-import { fit, lens, project, offset } from './projection.js';
+import { bounds, fit, lens, project, offset } from './projection.js';
 
 export function camera(stage, state, redraw, select) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -15,14 +14,8 @@ export function camera(stage, state, redraw, select) {
     const limit = z => Math.max(Math.min(view.w / 80, view.h / 80), Math.min(320, z));
     function constrain(p) {
         const margin = .25 * Math.min(view.w, view.h / view.stretch) / p.zoom;
-        p.y = Math.max(-margin, p.y);
-        const y = Math.max(0, p.y);
-        const radius = Math.hypot(p.x, y);
-        const bound = Math.max(bayRadius - margin, Math.min(outerRadius + margin, radius));
-        if (bound !== radius) {
-            p.x = radius ? p.x * bound / radius : 0;
-            p.y = radius ? y * bound / radius : bound;
-        }
+        p.x = Math.max(bounds.left - margin, Math.min(bounds.right + margin, p.x));
+        p.y = Math.max(bounds.near - margin, Math.min(bounds.far + margin, p.y));
     }
     function focusWorld(x, y, zoom, instant = false) {
         fitted = false;
@@ -50,7 +43,9 @@ export function camera(stage, state, redraw, select) {
         if (!destination) return false;
         const ease = 1 - Math.exp(-Math.max(1, time - last) / 73);
         last = time;
-        for (const key of ['x', 'y', 'zoom']) view[key] += (destination[key] - view[key]) * ease;
+        view.x += (destination.x - view.x) * ease;
+        view.y += (destination.y - view.y) * ease;
+        view.zoom += (destination.zoom - view.zoom) * ease;
         if (motion.matches || (Math.hypot(view.x - destination.x, view.y - destination.y) * view.zoom < 0.25
             && Math.abs(view.zoom - destination.zoom) < 0.02)) {
             Object.assign(view, destination);
@@ -80,14 +75,13 @@ export function camera(stage, state, redraw, select) {
     }
     let lastFrame, startTime, frames, worst, slowWindows;
     function measure(time, ready) {
-        if (view.quality === 2) return;
         if (!ready || state.paused || state.reducedMotion) {
             lastFrame = undefined;
             return;
         }
         const previous = lastFrame;
         lastFrame = time;
-        if (previous === undefined || time - previous > 250) {
+        if (previous === undefined || time - previous > 1500) {
             startTime = time + 1000;
             slowWindows = frames = worst = 0;
             return;
@@ -101,8 +95,10 @@ export function camera(stage, state, redraw, select) {
         worst = Math.max(worst, gap);
         const elapsed = time - startTime;
         if (elapsed < 1000) return;
-        slowWindows = elapsed - worst > 20 * (frames - 1) ? slowWindows + 1 : 0;
+        const threshold = view.quality === 2 ? 80 : 20;
+        slowWindows = elapsed - worst > threshold * (frames - 1) ? slowWindows + 1 : 0;
         if (slowWindows === 2) {
+            if (view.quality === 2) return true;
             view.quality++;
             slowWindows = 0;
             resize();
@@ -127,11 +123,16 @@ export function camera(stage, state, redraw, select) {
         let best = Infinity, result = null;
         for (const site of state.sites) {
             const base = Math.hypot(p.x - site.x, p.y - site.y);
-            const crown = Math.hypot(p.x - site.cx, p.y - site.cy);
-            const score = Math.min(base, crown);
-            if (score < best && (base <= Math.max(12, site.d * .55) || crown <= Math.max(10, site.r))) {
+            const flag = Math.hypot(p.x - site.cx, p.y - site.cy);
+            const score = Math.min(base, flag);
+            if (score < best && (base <= Math.max(12, site.d * .55) || flag <= Math.max(10, site.r))) {
                 best = score;
                 result = site.castle;
+            }
+        }
+        if (best > 3) {
+            for (const box of state.plates) {
+                if (p.x >= box.left && p.x <= box.right && p.y >= box.top && p.y <= box.bottom) return box.castle;
             }
         }
         return result;

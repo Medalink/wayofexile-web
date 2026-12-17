@@ -63,5 +63,5 @@ export function planner(map, faction, account, anchorIndex) {
             baseCompass: compass(target.x, target.y), baseDistanceBlocks: target.distanceFromOrigin, factionBonus: bonus,
         };
     }
-    return { mine, allies, anchor, targets, targetSet, bonus, planAttack };
+    return { castles: map.castles, mine, allies, anchor, targets, targetSet, bonus, planAttack };
 }

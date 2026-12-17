@@ -1,19 +1,19 @@
+import { hot } from './scene.js';
 import { project } from './projection.js';
 import { sprites } from './sprites.js';
 
 const cycle = n => n - Math.floor(n);
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
-const sparkLimit = 3600;
-const hot = c => c.flags.UnderAttack || c.relative_strength < .25;
+const inks = [[.055,.49,.91], [.98,.48,.055], [.42,.78,.08]];
 
 export function effects(gl, manifest) {
     const { sheets, batch, draw } = sprites(gl, manifest);
-    const fog = batch('fog1', 10, 5), mist = batch('fog3', 10, 5);
+    const flags = batch(null, 100, 7), scorch = batch(null, 600, 5);
     const smoke = batch('smoke', 900), fire = batch('flame', 900, 2), torch = batch('torch', 500, 2);
     const glow = batch(null, 2400, 1), embers = batch('embers', 8400), trail = batch('trail', 400);
     const dust = batch('dust', 400), wave = batch('shockwave', 100, 3), blast = batch('explosion', 100, 3);
-    const roads = batch(null, 600, 4), troops = batch(null, 1000, 6), sparks = batch(null, sparkLimit, 1);
-    const surface = [fog, mist, roads, troops, sparks], sky = [smoke, dust, glow, wave, fire, torch, embers, trail, blast];
+    const roads = batch(null, 600, 4), troops = batch(null, 1000, 6), sparks = batch(null, 3600, 1);
+    const surface = [scorch, roads, troops, sparks], sky = [smoke, dust, glow, wave, fire, torch, embers, trail, blast, flags];
     const a = {}, b = {}, point = {};
 
     function battle(site, view, t) {
@@ -54,10 +54,6 @@ export function effects(gl, manifest) {
             }
         }
         if (!siege) return;
-        const angle = Math.PI * 2 * (c.relative_strength * (1 - cycle(t * .72)) - .25);
-        const radius = site.r + 4;
-        glow(site.cx + Math.cos(angle) * radius, site.cy + Math.sin(angle) * radius,
-            site.r * .84, site.r * .84, 1, .4, .035, siege);
         let j = 0;
         for (const rival of c.neighbors) {
             if (rival.faction === c.faction) continue;
@@ -80,41 +76,49 @@ export function effects(gl, manifest) {
         }
     }
 
-    function frontlines(map, view, t) {
-        const scale = Math.min(1, view.zoom / 23);
-        let total = 0;
-        for (const cell of map.cells) {
-            const c = map.byIndex.get(cell.index);
-            for (const edge of cell.borders) {
-                if (edge.rival === null) continue;
-                project(view, edge.a.x, edge.a.y, 0, a);
-                project(view, edge.b.x, edge.b.y, 0, b);
-                edge.sparks = 0;
-                if (Math.max(a.x,b.x)<0 || Math.min(a.x,b.x)>view.w || Math.max(a.y,b.y)<0 || Math.min(a.y,b.y)>view.h) continue;
-                edge.intense = hot(c) || hot(map.byIndex.get(edge.rival));
-                edge.sparks = Math.min(40, Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/(edge.intense ? 8 : 18)));
-                total += edge.sparks;
+    function frontlines(state, view, time) {
+        for (let slot = 0; slot < state.frontCount; slot++) {
+            const { x, y, width, intense, seed, angle } = state.fronts[slot];
+            scorch(x,y,width*1.44,width*.73,.119,.077,.045,intense ? .68 : .41,seed,angle);
+            if (state.reducedMotion) continue;
+            const count = (intense ? 12 : 4) >> view.quality;
+            for (let i = 0; i < count; i++) {
+                const k = cycle(seed + i * .37 + time * (.67 + .11 * Math.sin(i)));
+                const r = Math.min(intense ? 6 : 4.6, width*.13) * (1 - k*.68);
+                const step = Math.sin(i*3.78+seed) * width * .22;
+                sparks(x+step*Math.cos(angle)+k*k*6, y+step*Math.sin(angle)-k*width*.29,
+                    r,r*1.22,1,.56,.16,(intense ? 2.1 : 1.6)*(1-k*k));
+            }
+            for (let j = 0; j < (intense ? 4 : 2); j++) {
+                const k = cycle(time*.29 + seed + j*(intense ? .25 : .5));
+                const size = width * (.54 + k * 1.09);
+                smoke(x+width*k*.47, y-width*k*.85, size,size,.57,.51,.45,
+                    (intense ? .72 : .5)*Math.sin(k*Math.PI),k);
             }
         }
-        const share = Math.min(1, sparkLimit / total) / (1 << view.quality);
-        let carry = .5;
-        for (const cell of map.cells) {
-            for (const edge of cell.borders) {
-                if (!edge.sparks) continue;
-                carry += edge.sparks * share;
-                const count = Math.floor(carry);
-                carry -= count;
-                if (!count) continue;
-                const intense = edge.intense;
-                project(view, edge.a.x, edge.a.y, 0, a);
-                project(view, edge.b.x, edge.b.y, 0, b);
-                for (let i = 0; i < count; i++) {
-                    const seed = i*7.14+cell.index*3.73+edge.rival;
-                    const k = cycle(seed+t*(.5+.14*Math.sin(seed)));
-                    const f = (i+cycle(seed*.683))/count;
-                    const x = a.x+(b.x-a.x)*f + k*k*4, y = a.y+(b.y-a.y)*f;
-                    const w = (intense ? 6 : 4) * (1-k*.5) * scale;
-                    sparks(x,y-k*(intense ? 18 : 9)*scale,w,w*1.4,1,.44,.06,1.35*(1-k*k)*scale);
+    }
+
+    function patrols(map, view, time) {
+        if (view.zoom < 15) return;
+        for (const castle of map.castles) {
+            if (!castle.commanders) continue;
+            for (const other of castle.neighbors) {
+                if (other.index <= castle.index || castle.team !== other.team || !other.commanders) continue;
+                if (view.zoom < 34 && castle.commanders + other.commanders < 55) continue;
+                project(view,castle.x,castle.y,0,a);
+                project(view,other.x,other.y,0,b);
+                const dx = b.x-a.x, dy = b.y-a.y, length = Math.hypot(dx,dy);
+                const x = (a.x+b.x)/2, y = (a.y+b.y)/2;
+                if (x < -length || y < -length || x > view.w+length || y > view.h+length) continue;
+                const w = Math.min(10,a.scale*.087);
+                roads(x,y,length,w*1.6,.49,.34,.19,.43,0,Math.atan2(dy,dx));
+                const ink = inks[castle.team];
+                for (let j = 0; j < 3; j++) {
+                    const angle = (time/8 + castle.index*.618 + other.index*.382 - j*.045)*Math.PI*2;
+                    const f = .5 - .44*Math.cos(angle);
+                    const lane = Math.sin(angle)*w*.67;
+                    const px = a.x+dx*f-lane*dy/length, py = a.y+dy*f+lane*dx/length;
+                    troops(px,py-w*(1.32+.1*Math.sin(time*12.57+j*3)),w*2,w*3.1,ink[0],ink[1],ink[2],1);
                 }
             }
         }
@@ -144,46 +148,31 @@ export function effects(gl, manifest) {
     }
 
     function below(state, view, time) {
+        frontlines(state, view, time);
         if (!state.reducedMotion) {
-            frontlines(state.map, view, time);
+            patrols(state.map, view, time);
             march(state.map, view);
-        }
-        for (let i=0;i<10;i++) {
-            const w = Math.min(view.w,view.h*2.1)*(.46+.09*(i%3));
-            const x = (i%5)*view.w*.26 + Math.sin(time*.13+i*3.7)*view.w*.115;
-            const y = (i<5 ? 0 : view.h) + Math.cos(time*.18+i*9)*view.h*.09;
-            const cloud = i%2 ? fog : mist;
-            cloud(x,y,w,w*.48,.63,.69,.8,.33);
-        }
-        const route = state.route;
-        if (route || state.selected) {
-            const color = parseInt(state.map.data.stats.factions[state.faction]?.color.slice(1) ?? 'fff0ca', 16);
-            let previous = route?.points[0] ?? state.selected;
-            for (const next of route?.points ?? state.selected.neighbors) {
-                if (next === previous) continue;
-                project(view,previous.x,previous.y,0,a);
-                project(view,next.x,next.y,0,b);
-                const dx = b.x-a.x, dy = b.y-a.y, angle = Math.atan2(dy,dx), length = Math.hypot(dx,dy);
-                const x = (a.x+b.x)/2, y = (a.y+b.y)/2;
-                roads(x,y,length,route ? 10 : 3,.035,.026,.02,.93,0,angle);
-                roads(x,y,length,route ? 6 : 1.3,(color>>16)/255,(color>>8&255)/255,(color&255)/255,.95,0,angle);
-                if (route) {
-                    for (let j=8;j<length;j+=17) roads(a.x+dx*j/length,a.y+dy*j/length,8,2,1,.96,.74,1,0,angle);
-                    previous = next;
-                }
-            }
         }
         draw(view,surface);
     }
 
     function above(state, view, time) {
-        if (state.reducedMotion) return;
         for (const site of state.sites) {
             const { x, y, d, castle: c } = site;
-            if (x < -d*2 || y < -d || x>view.w+d*2 || y>view.h+d*2 || site.light<1) continue;
+            if (x < -d*2 || y < -d || x>view.w+d*2 || y>view.h+d*2) continue;
+            const ink = inks[site.phase >= 0 && site.phase < .4 ? site.from : site.team];
+            const wFlag = site.r * 2;
+            flags(site.cx,site.cy+wFlag*.18,wFlag,wFlag*1.34,ink[0],ink[1],ink[2],site.light,c.index*.61+time*2.094);
+            if (state.reducedMotion || site.light < 1) continue;
             const t = time+c.index*1.73;
             if (hot(c) || site.siege || site.phase >= 0) battle(site, view, site.phase >= 0 && !site.siege ? site.phase*2 : t);
-            const w = clamp(d*.094,4,42);
+            if (d > 28 && c.commanders) {
+                const size = clamp(d*.085, 3, 18);
+                const px = site.x - d*.4, py = site.y + d*.22;
+                glow(px,py,size*2.7,size*1.7,1,.38,.045,.64);
+                fire(px,py-size*.6,size*1.58,size*2.2,1,.72,.26,1.1,t);
+            }
+            const w = clamp(d*.14,4,42);
             project(view,c.x+.16*site.size,c.y-.26*site.size,.48*site.size,point);
             glow(point.x,point.y,w*2,w*2,1,.37,.037,.67+.16*Math.sin(t*7));
             torch(point.x,point.y-w*.26,w,w*1.47,1,.68,.27,.85,t*.8);

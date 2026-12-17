@@ -504,8 +504,20 @@ async function run() {
             const stage = document.querySelector('.war-stage');
             const toggle = document.querySelector('#perspective');
             const deadline = performance.now() + 10000;
-            if (document.querySelector('#intel').hidden) document.querySelector('#collapse').click();
             if (!document.querySelector('#timeline').hidden) document.querySelector('#live').click();
+            const tactics = document.querySelector('#tactics');
+            const ranks = () => document.querySelectorAll('.ranks [data-castle]').length;
+            const initial = ranks();
+            if (tactics.getAttribute('aria-pressed') !== 'true' || !initial) throw Error('Missing castle rankings');
+            tactics.click();
+            if (ranks() || tactics.getAttribute('aria-pressed') !== 'false') throw Error('Tactics did not clear');
+            tactics.click();
+            if (ranks() !== initial || tactics.getAttribute('aria-pressed') !== 'true') throw Error('Tactics did not return');
+            if (document.querySelector('#intel').hidden) {
+                document.querySelector('#filters').click();
+                document.querySelector('#collapse').click();
+                document.querySelector('#filters').click();
+            }
             while (toggle.disabled && performance.now() < deadline) {
                 await new Promise(requestAnimationFrame);
             }
@@ -766,7 +778,7 @@ async function run() {
                 fs.mkdirSync(opts.shots, { recursive: true });
             }
             const routes = [
-                { name: 'warmap', path: '/warmap', expect: 'Conquerors of Wraeclast', shot: true, inspect: inspectWarmap },
+                { name: 'warmap', path: '/warmap', expect: 'Strongest castles', shot: true, inspect: inspectWarmap },
                 { name: 'home', path: '/', expect: 'Ashbreaker', shot: true, inspect: inspectHome },
                 { name: 'character', path: `/characters/${slug}`, expect: 'Stampede Aftershock Titan', shot: true, inspect: inspectCharacter },
                 { name: 'link', path: '/link', expect: 'Redeem link code', shot: true },

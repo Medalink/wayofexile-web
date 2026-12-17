@@ -1,3 +1,4 @@
+import { colors } from './tactical.js';
 import { names } from './model.js';
 
 const $ = selector => document.querySelector(selector);
@@ -7,7 +8,6 @@ const num = value => value.toLocaleString();
 const strength = c => `<span data-strength="${c.index}"></span>`;
 const commanders = c => `<span data-commanders="${c.index}"></span>`;
 const date = time => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-const change = value => value > 0 ? '+' + value : String(value);
 const owner = name => `<button class="war-owner" data-owner="${escape(name)}">${escape(name)}</button>`;
 
 function castleRow(c, note = '') {
@@ -102,10 +102,27 @@ export function freshness({ meta }) {
         ? `${meta.stale ? 'Delayed · ' : ''}Updated ${minutes}m ago` : 'Awaiting castle data';
 }
 
-export function standings(map) {
-    const { stats, momentum24h, league } = map.data;
-    const commanders = num(stats.totalCommanders) + ' commanders';
-    if ($('#commanders').textContent !== commanders) $('#commanders').textContent = commanders;
+export function standings(map, tactics) {
+    const { stats, league } = map.data;
+    const total = num(stats.totalCommanders) + ' commanders';
+    if ($('#commanders').textContent !== total) $('#commanders').textContent = total;
+    document.querySelectorAll('[data-standing]').forEach((row, i) => {
+        const ranks = row.querySelector('.ranks');
+        const team = stats.factions[row.dataset.standing];
+        const html = tactics ? map.tactics.ranks[i].map((c, rank) =>
+            `<button data-castle="${c.index}" title="Rank ${rank + 1} · ${escape(c.account)}">#${c.index}</button>`).join('')
+            : num(team.commanders) + ' commanders';
+        if (ranks.dataset.key !== html) {
+            rebuild(ranks, html);
+            ranks.dataset.key = html;
+        }
+    });
+    if (tactics) {
+        const leaders = $('#leaders div');
+        const html = map.tactics.ranks.map(([c], i) => !c ? '' :
+            `<button style="--ink:${colors[i]}" data-castle="${c.index}">#${c.index}<span>${escape(c.account)}</span>${commanders(c)}</button>`).join('');
+        content(leaders, html, map);
+    }
     const key = [league.slug, map.data.historical, ...names.map(n => stats.factions[n].castles), map.data.meta.sourceUpdatedAt, map.data.meta.fetchedAt].join('/');
     if ($('#updated').dataset.key === key) return;
     $('#updated').dataset.key = key;
@@ -117,8 +134,6 @@ export function standings(map) {
         const name = row.dataset.standing;
         const count = stats.factions[name].castles;
         row.querySelector('b').textContent = count;
-        row.querySelector('span').textContent = !map.data.historical && momentum24h.delta ? change(momentum24h.delta[name]) : '';
-        $('.war-share').children[i].style.flexGrow = count;
     });
     $('#sieges').textContent = stats.underAttackCount + ' under attack';
     if (map.data.historical) $('#updated').textContent = 'Historical view';

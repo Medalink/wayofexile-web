@@ -1,26 +1,35 @@
-import { outerRadius } from './cells.js';
+export const bounds = { left: -24.5, right: 24.5, near: -2.5, far: 23.5 };
 
 export function lens(view, enabled) {
-    view.sin = enabled ? .76604444 : 1;
-    view.cos = enabled ? .64278761 : 0;
-    view.stretch = enabled ? Math.max(1, Math.min(view.w < 540 ? 1.85 : 1.45, (view.h - 90) * 2.9 / view.w)) : 1;
-    view.focal = Math.max(950, view.w * 2.4, view.h * 2);
+    const pitch = 33 * Math.PI / 180;
+    view.sin = enabled ? Math.sin(pitch) : 1;
+    view.cos = enabled ? Math.cos(pitch) : 0;
+    view.stretch = enabled ? 1.7 : 1;
+    view.fitStretch = view.stretch;
+    view.focal = Math.max(600, view.w * 1.24);
 }
 
 export function fit(view, points) {
     const { w, h, sin, cos } = view;
-    const pad = points ? 76 : w < 540 ? 16 : 36;
-    const top = points ? 88 : w < 540 ? 54 : 35;
-    const bottom = points ? 78 : w < 540 ? 67 : 72;
-    const min = points ? Math.min(...points.map(p => p.y)) : 0;
-    const max = points ? Math.max(...points.map(p => p.y)) : outerRadius;
-    const left = points ? Math.min(...points.map(p => p.x)) : -outerRadius;
-    const right = points ? Math.max(...points.map(p => p.x)) : outerRadius;
+    const small = w < 540;
+    const pad = points ? 76 : small ? 11 : 25;
+    const top = points ? 120 : !cos ? 24 : small ? 86 : 102;
+    const bottom = points ? small ? 142 : 118 : small ? 110 : 65;
+    const min = points ? Math.min(...points.map(p => p.y)) : bounds.near;
+    const max = points ? Math.max(...points.map(p => p.y)) : bounds.far;
+    const left = points ? Math.min(...points.map(p => p.x)) : bounds.left;
+    const right = points ? Math.max(...points.map(p => p.x)) : bounds.right;
     const depth = max - min;
-    const yScale = sin * view.stretch;
-    const projected = depth * (yScale - (h / 2 - top) * cos / view.focal);
-    const scale = Math.min(90, (w - 2 * pad) / (right - left), (h - top - bottom) / projected);
-    const near = points ? depth / 2 : Math.min((h / 2 - bottom) / (scale * yScale), depth / 2 + (top - bottom) / (2 * scale * yScale) + 1);
+    const widthScale = (w - 2 * pad) / (right - left);
+    const height = Math.max(70, h - top - bottom);
+    const perspective = (h / 2 - top) * cos / view.focal;
+    if (cos && !points) {
+        view.fitStretch = view.stretch = Math.min(small ? 4.1 : 2.2, Math.max(1, (height / (depth * widthScale) + perspective) / sin));
+    }
+    if (points && cos) view.fitStretch = view.stretch = 1.7;
+    const scale = Math.min(90, widthScale, height / (depth * (sin * view.stretch - perspective)));
+    const center = (h / 2 - bottom) / (scale * sin * view.stretch);
+    const near = depth === 0 ? 0 : Math.min(center, depth / 2 + (top - bottom) / (2 * scale * sin * view.stretch) + (cos ? 1.5 : 0));
     const zoom = scale / (1 + scale * near * cos / view.focal);
     return { x: (left + right) / 2, y: min + near, zoom, perspective: cos ? zoom / view.focal : 0 };
 }

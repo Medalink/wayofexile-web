@@ -1,3 +1,4 @@
+import { camps, wildernessSites } from './camp.js';
 import { attributes, bind, lighting, program, projection, shade } from './gpu.js';
 
 const vertex = projection + lighting + `
@@ -6,13 +7,14 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec2 tex;
 layout(location=3) in vec4 instance;
 layout(location=4) in vec2 status;
-uniform bool shadow;
+uniform bool shadow, foliage;
 out vec2 uv;
 out vec3 point, N, local;
 out vec2 state;
 void main() {
     local = pos;
     point = (pos - vec3(0., instance.w, 0.)) * instance.z + vec3(instance.x, 0., -instance.y);
+    if (!shadow && foliage && lens.w == 0.) point.z -= pos.y * instance.z * .75;
     uv = tex;
     N = normal;
     state = status;
@@ -26,6 +28,8 @@ in vec2 state;
 out vec4 frag;
 uniform sampler2D albedo, detail;
 uniform float time;
+uniform bool scenery;
+uniform vec4 lens;
 void main() {
     vec4 c = texture(albedo,uv);
     vec3 n = normalize(N);
@@ -48,7 +52,14 @@ void main() {
     vec3 d = local-vec3(0.,.54+.05*sin(time*14.),0.);
     vec3 glow = vec3(1.,.29,.04)*state.x*.62/(.22+12.*dot(d,d));
     vec3 col = (c.rgb*(ambient+key+glow*1.6)+rim*vec3(.18,.16,.13)+sheen)*ao;
-    frag = vec4(col*1.1*state.y,1.);
+    float bounce = max(0.,dot(q,vec3(-.24,.52,.81)));
+    col += c.rgb * (vec3(.29,.28,.26) + vec3(.48,.41,.33)*bounce + vec3(.37,.21,.11)*rim);
+    col += vec3(.13,.068,.036)*pow(1.-abs(q.z),4.);
+    if (scenery) {
+        col = mix(c.rgb * (.83+.33*diffuse), col, .27);
+        if (lens.w > 0.) col = mix(col,vec3(.78,.65,.48),.6*smoothstep(7.,24.,-point.z));
+    }
+    frag = vec4(atmosphere(col*state.y,-point.z),1.);
 }`;
 
 function shadowMap(gl) {
@@ -66,7 +77,7 @@ function shadowMap(gl) {
     return { buffer, depth };
 }
 
-function mesh(gl, geometry, meta, bytes) {
+function mesh(gl, geometry, meta, bytes, limit) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     for (const target of [gl.ARRAY_BUFFER, gl.ELEMENT_ARRAY_BUFFER]) {
@@ -78,7 +89,7 @@ function mesh(gl, geometry, meta, bytes) {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribPointer(i++, a.size, gl[a.type], !!a.normalized, geometry.stride, a.offset);
     }
-    const instances = gl.createBuffer(), data = new Float32Array(100 * 6);
+    const instances = gl.createBuffer(), data = new Float32Array(limit * 6);
     gl.bindBuffer(gl.ARRAY_BUFFER, instances);
     gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW);
     attributes(gl, 3, [4, 2], true);
@@ -97,7 +108,8 @@ export function fortresses(gl, manifest, assets, factions) {
     function install(names) {
         for (const name of names) {
             const key = name + '.bin';
-            meshes.push(mesh(gl, manifest.geometry, manifest.files[key], assets[key]));
+            const limit = name === 'tent' ? 1000 : name === 'pine' || name === 'rock' ? 3850 : 100;
+            meshes.push(mesh(gl, manifest.geometry, manifest.files[key], assets[key], limit));
         }
     }
     install(factions);
@@ -124,6 +136,10 @@ export function fortresses(gl, manifest, assets, factions) {
         }
         for (const group of meshes) {
             if (!group.count) continue;
+            if (!shadow) {
+                gl.uniform1i(u.foliage, group === meshes[6]);
+                gl.uniform1i(u.scenery, group === meshes[6] || group === meshes[7]);
+            }
             gl.bindVertexArray(group.vao);
             for (const mat of group.meta.materials) {
                 bind(gl, u.albedo, 0, assets[mat.albedo]);
@@ -133,7 +149,8 @@ export function fortresses(gl, manifest, assets, factions) {
         }
         gl.bindVertexArray(null);
     }
-    function update(sites, view) {
+    const wilds = new WeakMap();
+    function update(sites, view, cells) {
         for (const group of meshes) group.count = 0;
         for (const site of sites) {
             const { castle: c, size, model, sink, fire, light } = site;
@@ -141,6 +158,13 @@ export function fortresses(gl, manifest, assets, factions) {
             if (site.siege > 0 && meshes[4]) {
                 put(4, c.x + .8 * size, c.y - .42 * size, .42 * size, 1 - site.siege, 0, light);
                 put(5, c.x - .8 * size, c.y - .4 * size, .4 * size, 1 - site.siege, 0, light);
+            }
+        }
+        if (meshes[5]) camps(sites, put);
+        if (meshes[7]) {
+            if (!wilds.has(cells)) wilds.set(cells, wildernessSites(cells));
+            for (const { rock, x, y, size } of wilds.get(cells)) {
+                put(rock ? 7 : 6, x, y, size, rock ? .035 : .03, 0, rock ? .86 : 1.08);
             }
         }
         for (const group of meshes) {

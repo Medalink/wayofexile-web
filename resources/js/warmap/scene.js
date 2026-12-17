@@ -1,31 +1,48 @@
 import { project } from './projection.js';
 import { names } from './model.js';
 
-const heights = [.84569, .97568, .9831];
+const heights = [.61, .71, .72];
 
-function separateCrowns(sites) {
-    for (let i = 1; i < sites.length; i++) {
-        const a = sites[i];
-        for (let j = 0; j < i; j++) {
-            const b = sites[j], min = a.r + b.r + 1;
-            const dx = a.cx - b.cx, dy = a.cy - b.cy;
-            if (Math.abs(dx) >= min || Math.abs(dy) >= min) continue;
-            const distance = Math.hypot(dx, dy);
-            if (distance >= min || distance === 0) continue;
-            const k = .5 * (min / distance - 1);
-            a.cx += dx * k;
-            b.cx -= dx * k;
-            a.cy += dy * k;
-            b.cy -= dy * k;
+export const hot = c => c.flags.UnderAttack || c.relative_strength < .25;
+
+const a = {}, b = {};
+
+function frontlinePositions(map, view, fronts) {
+    let n = 0;
+    for (const cell of map.cells) {
+        for (const edge of cell.edges) {
+            if (edge.kind !== 'rival' || edge.neighbor < cell.index) continue;
+            project(view, edge.a.x, edge.a.y, 0, a);
+            project(view, edge.b.x, edge.b.y, 0, b);
+            const length = Math.hypot(a.x - b.x, a.y - b.y);
+            if (length < 8) continue;
+            const seed = cell.index * .73 + edge.neighbor * .47;
+            const f = .5 + .18 * Math.sin(seed);
+            const x = a.x + (b.x - a.x) * f, y = a.y + (b.y - a.y) * f;
+            if (x < -150 || y < -150 || x > view.w + 150 || y > view.h + 150) continue;
+            const intense = hot(map.byIndex.get(cell.index)) || hot(map.byIndex.get(edge.neighbor));
+            const width = Math.min(length * .94, a.scale * (intense ? 1.54 : .96));
+            const angle = Math.atan2(b.y - a.y,b.x - a.x);
+            const front = fronts[n++] ??= {};
+            front.x = x;
+            front.y = y;
+            front.width = width;
+            front.intense = intense;
+            front.angle = angle;
+            front.seed = seed;
         }
     }
+    return n;
 }
 
 export function layout(state, view) {
     const { map, sites } = state;
+    if (view.cos && view.fitStretch > 1.7) {
+        const t = Math.max(0, Math.min(1, (view.zoom - 12) / 36));
+        view.stretch = view.fitStretch + (1.7 - view.fitStretch) * t;
+    }
     view.perspective = view.cos ? view.zoom / Math.max(view.focal, view.zoom * 6) : 0;
-    const detail = Math.min(1, view.zoom / 18);
-    const minimum = (view.w < 500 ? 6 : 8) * detail;
+    state.frontCount = frontlinePositions(map, view, state.fronts ??= []);
     sites.length = map.cells.length;
     for (let i = 0; i < sites.length; i++) {
         const cell = map.cells[i], c = map.byIndex.get(cell.index);
@@ -33,17 +50,12 @@ export function layout(state, view) {
         s.castle = c;
         project(view, c.x, c.y, 0, s);
         const weight = Math.min(1, Math.log1p(c.commanders) / 8);
-        const natural = 1.44 + 1.15 * weight;
-        const floor = (view.w < 540 ? 20 : 43) * (1 + .85 * weight);
-        const ceiling = Math.min(cell.nearest * .91, 2.35 + weight * 1.25);
-        s.size = Math.min(ceiling, Math.max(natural, floor / s.scale));
+        const width = (1.55 + weight * 1.03) * (1.13 - .009 * c.y);
+        s.size = Math.min(cell.nearest * .81, width);
         s.d = s.size * s.scale;
-        const space = cell.nearest * s.scale;
-        s.r = Math.max(minimum, Math.min(32, s.d * .19, space * .3));
-        const lift = (heights[c.team] * view.cos + .27 * view.sin) * s.d + s.r;
-        const offset = Math.min(lift, Math.max(0, (space - 10 * detail) * .77));
-        s.cx = s.x;
-        s.cy = s.y - offset;
+        s.r = Math.max(view.w < 540 ? 4.6 : 8.5, Math.min(31, s.d * .2));
+        s.cx = s.x - s.d * .12 + s.r * .88;
+        s.cy = s.y - s.d * (view.cos ? heights[c.team] : .19) - s.r * .94;
         s.light = state.visible.has(c) ? 1 : .28;
         s.fire = s.siege = c.flags.UnderAttack ? 1 : 0;
         s.from = s.team = s.model = c.team;
@@ -76,7 +88,7 @@ export function layout(state, view) {
                 s.sink = Math.max(0, (.96 - phase) / .34);
             }
             s.fire = Math.max(s.fire, Math.sin(Math.PI * phase));
+            s.cy += s.d * (view.cos ? .46 : .1) * Math.max(s.sink, s.model === 3 ? .7 : 0);
         }
     }
-    if (view.zoom < 26) separateCrowns(sites);
 }

@@ -43,10 +43,9 @@ function table(name) {
 }
 
 const names = table('ConquerorsFactions');
-const identity = table('EndgameMapContentVisualIdentity');
 const images = {};
 function texture(name, source, rect) {
-    images[name] = { data: read(source).toString('base64'), rect };
+    images[name] = { source, data: read(source).toString('base64'), rect };
     return name;
 }
 
@@ -58,24 +57,22 @@ function sprite(name, key) {
     return texture(name, spritePath, [left, top, width, height]);
 }
 
-const markers = [];
 const chrome = [];
-const atlas = 'AtlasScreen/AtlasIconContent/AtlasIcon';
 const panel = 'Conquerors/FactionPanel/4K/';
 for (const id of ['Ezomyte', 'Maraketh', 'Karui']) {
     const name = names(20)[names(0).indexOf(id)];
-    const icon = identity(8)[identity(0).indexOf('ConquerorsCastle' + id)];
-    const color = icon.split('Crown')[1];
-    markers.push(sprite('crown' + color, atlas + 'ContentCrown' + color));
-    markers.push(sprite('attack' + color, atlas + 'ContentAttack' + color));
     chrome.push(sprite('title' + name, panel + 'PanelTitleBar' + name));
 }
-for (const icon of ['Bloodmoon', 'Templars']) markers.push(sprite(icon.toLowerCase(), panel + 'Icon' + icon));
-markers.push(sprite('frameAdvanced', atlas + 'FrameAdvanced'));
-for (const part of ['BottomLeft', 'BottomRight', 'Bottom', 'Left', 'Right']) {
-    chrome.push(sprite('frame' + part, 'CustomBorderFrames/CustomFrameConquerors' + part));
-}
 chrome.push(sprite('questDivider', 'QuestMap/4K/QuestMapPanelDivider'));
+
+const portraits = [];
+const ui = 'art/textures/interface/2d/2dart/uiimages/ingame/conquerors/';
+for (const id of ['ezomyte', 'maraketh', 'karui']) {
+    portraits.push(texture('banner-' + id, ui + 'portraits/4k/townportrait' + id + '.dds'));
+}
+for (const icon of ['bloodmoon', 'templars', 'shield']) {
+    portraits.push(texture('icon-' + icon, ui + 'factionpanel/4k/icon' + icon + '.dds'));
+}
 
 const world = 'art/models/terrain/worldmap/maps/';
 const models = {};
@@ -91,13 +88,14 @@ function mesh(name, file, angle) {
         const path = header.toString('utf8', offset, offset + length);
         offset += length;
         offset += 8 + header.readUInt32LE(offset);
+        if (name === 'rock' && !path.endsWith('/EGM_Mountains01c.mat')) continue;
         const material = JSON.parse(read(path).toString('utf16le').trim());
         const params = material.graphinstances.flatMap(graph => graph.custom_parameters ?? []);
         const maps = Object.fromEntries(params.map(param => [param.name, param.parameters[0]?.path]));
-        const label = name + (i || '');
+        const label = name + (materials.length || '');
         const albedo = texture(label + '-albedo', maps.AlbedoMetallic ?? maps.AlbedoTransparency ?? maps.AlbedoTransparency_TEX);
         const normal = texture(label + '-normal', maps.NormalOcclusionGloss ?? maps.NormalGlossAO_TEX);
-        materials.push({ path, first, count, albedo, normal, cutout: !maps.AlbedoMetallic });
+        materials.push({ path, first, count, albedo, normal, cutout: !maps.AlbedoMetallic && name !== 'rock' });
     }
     models[name] = {
         source: file, angle, materials, data: read(file).toString('base64'),
@@ -111,6 +109,9 @@ for (const [id, angle] of Object.entries({ ezomyte: 136, maraketh: 130, karui: 1
 }
 mesh('catapult', pins + 'general/egmcatapult_01.fmt', 135);
 mesh('tent', pins + 'ezomyte/ezomytetentcluster02.fmt', 135);
+
+mesh('pine', world + 'decorations/egm_foliageconifer01.fmt', 0);
+mesh('rock', world + 'mountain/egmmountain01a.fmt', 0);
 
 const ground = {};
 for (const biome of ['grass', 'forest', 'sand']) {
@@ -136,10 +137,8 @@ effect('dust', particles + 'league_legion/maraketh/boss/fx/dustimpact_8x8_dxt5',
 effect('shockwave', particles + 'league_blight/suicide_explosion/shockwave01_8x8_dxt5', 8);
 effect('explosion', particles + 'atlasofworlds/theelder/lightningguardian/skillfx/lightning_strike/explosion02_25x1_add', [16, 1]);
 effect('trail', particles + 'league_legion/eternalempire/epicburningarrow/flamingarrow/beam_trail_dxt1');
-effect('fog1', 'art/textures/interface/gallows/desert/fog01_colour', 1, 'alpha');
-effect('fog3', 'art/models/interface/gallowscharacterselection/gallowtextures/fog03_colour', 1, 'alpha');
 
 execFileSync(process.env.PYTHON ?? 'python', ['-B', path.join(import.meta.dirname, 'warmap-bake.py')], {
-    input: JSON.stringify({ patch, images, markers, chrome, models, ground, effects }),
+    input: JSON.stringify({ patch, images, chrome, portraits, models, ground, effects }),
     windowsHide: true, stdio: ['pipe', 'inherit', 'inherit'],
 });

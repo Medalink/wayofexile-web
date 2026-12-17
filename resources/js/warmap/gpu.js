@@ -72,7 +72,10 @@ vec4 project(vec3 point) {
 `;
 
 export const lighting = `
-const vec3 sun = vec3(-.65,.66,.39);
+const vec3 sun = vec3(-.76,.48,-.44);
+vec3 atmosphere(vec3 color, float distance) {
+    return mix(color, vec3(.81,.65,.52), .21 * smoothstep(5.,25.,distance));
+}
 vec3 normalAt(sampler2D map, vec2 uv) {
     vec2 xy = texture(map,uv).rg * 2. - 1.;
     return normalize(vec3(xy, sqrt(max(0., 1. - dot(xy,xy)))));
@@ -96,7 +99,7 @@ float sunlight(vec3 p) {
         return .42 + .58 * a / 4.;
     }
     for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
-        a += texture(depth, q + vec3(vec2(i,j)/2048.,0.));
+        a += texture(depth, q + vec3(vec2(i,j)/1100.,0.));
     return .42 + .58 * a / 9.;
 }
 `;

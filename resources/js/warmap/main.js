@@ -13,8 +13,9 @@ const stage = $('.war-stage');
 
 function renderer(cam, redraw) {
     const canvas = $('#territory'), flat = $('#flat'), toggle = $('#perspective');
-    const art = {}, labels = overlay($('#labels'), art), fallback = renderer2D(flat, art);
-    let draw, enabled = true, version = 0;
+    const art = {}, labels = overlay($('#labels')), fallback = renderer2D(flat, art);
+    const summary = $('#tactical-summary'), leaders = $('#leaders');
+    let draw, narrow, enabled = true, version = 0;
     try { enabled = localStorage.getItem('warmap-view') !== '2D'; } catch {}
     function switchView() {
         const tilted = !!draw && enabled;
@@ -29,20 +30,13 @@ function renderer(cam, redraw) {
         switchView();
         try { localStorage.setItem('warmap-view', enabled ? '3D' : '2D'); } catch {}
     };
-    const manifest = asset('manifest.json').then(r => r.json());
-    Promise.all([manifest, image('markers.webp')]).then(([data, markers]) => {
-        art.rects = data.files['markers.webp'].rects;
-        art.markers = markers;
-        redraw();
-    }).catch(() => {});
-    Promise.all([manifest, image('chrome.webp')]).then(([data, chrome]) => {
-        art.chrome = chrome;
-        art.frame = data.files['chrome.webp'].rects;
-        redraw();
-    }).catch(() => {});
     function loadSprites() {
         if (art.sprites) return;
         art.sprites = [];
+        Promise.allSettled(['grass', 'sand', 'forest'].map(name => image(name + '-albedo.webp'))).then(results => {
+            art.soils = results.map(result => result.value);
+            redraw();
+        });
         ['ezomyte', 'maraketh', 'karui'].forEach(async (name, i) => {
             try {
                 art.sprites[i] = await image(name + '-512.webp');
@@ -50,51 +44,77 @@ function renderer(cam, redraw) {
             } catch {}
         });
     }
+    function fallbackView(error) {
+        if (error) console.warn('Using Canvas2D for the War Map', error);
+        version++;
+        draw = null;
+        loadSprites();
+        switchView();
+    }
     async function load() {
         const token = ++version;
         try {
             const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, failIfMajorPerformanceCaveat: true });
             if (gl) {
                 const current = () => token === version && !gl.isContextLost();
-                const scene = await rendererGL(gl, await manifest, redraw, current);
+                const manifest = await (await asset('manifest.json')).json();
+                const scene = await rendererGL(gl, manifest, redraw, current, fallbackView);
                 if (!current()) return;
                 draw = scene;
                 switchView();
                 return;
             }
         } catch (error) {
-            console.warn('Using Canvas2D for the War Map', error);
+            if (token === version) fallbackView(error);
+            return;
         }
-        loadSprites();
+        if (token === version) fallbackView();
     }
     canvas.addEventListener('webglcontextlost', event => {
         event.preventDefault();
-        version++;
-        draw = null;
-        loadSprites();
-        switchView();
+        fallbackView();
     });
     canvas.addEventListener('webglcontextrestored', load);
     load();
     let ambience = 0, lastTime;
     return (state, view, time, changed) => {
-        if (changed) layout(state, view);
+        if (changed) {
+            layout(state, view);
+            const compact = view.w <= 720;
+            if (compact !== narrow) leaders.open = !compact;
+            narrow = compact;
+            summary.hidden = !state.tactics || view.zoom > 49 || !!state.route || !!state.plan.anchor || !state.sites.length;
+        }
         if (!state.paused) ambience += (time - (lastTime ?? time)) / 1000;
         else if (!state.frozen) ambience = state.map.time % 600;
         lastTime = state.paused ? null : time;
         if (draw) {
             const ready = draw(state, view, state.reducedMotion ? 0 : ambience, changed);
-            cam.measure(time, ready);
+            if (cam.measure(time, ready)) fallbackView();
         } else if (changed) fallback(state, view);
         if (changed) labels(state, view, cam.screen, !draw);
-        return draw && !state.reducedMotion && !state.paused;
+        return draw && state.sites.length && !state.reducedMotion && !state.paused;
     };
 }
 
 function start(initial) {
     const state = {
-        map: null, faction: '', account: '', anchorIndex: null, filters: new Set(),
-        selected: null, selectedIndex: null, hover: null, sites: [],
+        map: null, faction: '', account: '', anchorIndex: null, filters: new Set(), visible: new Set(),
+        selected: null, selectedIndex: null, hover: null, sites: [], plates: [], labels: [], tactics: true,
+    };
+    try { state.tactics = localStorage.getItem('warmap-tactics') !== 'off'; } catch {}
+    $('#tactics').setAttribute('aria-pressed', state.tactics);
+    $('#tactics').onclick = () => {
+        state.tactics = !state.tactics;
+        $('#tactics').setAttribute('aria-pressed', state.tactics);
+        try { localStorage.setItem('warmap-tactics', state.tactics ? 'on' : 'off'); } catch {}
+        standings(state.map, state.tactics);
+        redraw();
+    };
+    $('#filters').onclick = () => {
+        const tools = $('.war-tools');
+        tools.hidden = !tools.hidden;
+        $('#filters').setAttribute('aria-expanded', !tools.hidden);
     };
     let frame, inView = true, dirty = true;
     function redraw() {
@@ -140,9 +160,15 @@ function start(initial) {
     }
 
     function update(rendering = false) {
-        state.plan = planner(state.map, state.faction, state.account, state.anchorIndex);
+        if (!rendering || state.faction || state.plan?.castles !== state.map.castles) {
+            state.plan = planner(state.map, state.faction, state.account, state.anchorIndex);
+        }
         state.route = state.plan.planAttack(state.selected?.index);
-        state.visible = new Set(state.map.castles.filter(c => matches(c, $('#castle-search').value, state.filters)));
+        const query = $('#castle-search').value;
+        state.visible.clear();
+        for (const castle of state.map.castles) {
+            if (!query && !state.filters.size || matches(castle, query, state.filters)) state.visible.add(castle);
+        }
         panels(state);
         if (!rendering) redraw();
     }
@@ -171,13 +197,13 @@ function start(initial) {
         state.map = map;
         state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
         if (reset || (!state.replaying && !map.byIndex.has(state.anchorIndex))) state.anchorIndex = null;
-        if (reset) state.selectedIndex = map.data.stats.hotspots[0]?.index;
+        if (reset) state.selectedIndex = null;
         state.selected = map.byIndex.get(state.selectedIndex);
-        standings(map);
+        standings(map, state.tactics);
         update(rendering);
         if (reset) cam.fitBounds(null, true);
     }
-    if (matchMedia('(min-width: 961px)').matches) expand(false);
+    expand(false);
     const timeline = replay(state, initial, load, redraw);
     document.addEventListener('visibilitychange', () => {
         timeline.suspend();
@@ -273,7 +299,7 @@ function start(initial) {
 }
 
 try {
-    for (const el of document.querySelectorAll('.war-tools, .war-workspace, #refresh, #replay')) el.hidden = false;
+    for (const el of document.querySelectorAll('.war-workspace, #refresh, #replay, #filters, #tactics')) el.hidden = false;
     start(JSON.parse($('#warmap-data').textContent));
 } catch (error) {
     $('#updated').textContent = 'War Map unavailable. Reload to retry.';

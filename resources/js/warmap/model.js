@@ -2,18 +2,24 @@ import { castleCell } from './cells.js';
 
 export const names = ['Ezomyte', 'Maraketh', 'Karui'];
 export const origin = { x: 0, y: 0 };
-const fills = ['#204766', '#836739', '#455e22'];
+
+let previous;
 
 export function buildMap(data, cells) {
-    const castles = data.castles.map(c => {
+    const castles = data.castles.map((c, slot) => {
         const team = names.indexOf(c.faction);
         return {
-            ...c, x: c.block_x, y: c.block_y, team, neighbors: new Set(),
-            color: data.stats.factions[c.faction].color, fill: fills[team],
+            ...c, x: c.block_x, y: c.block_y, team, slot, neighbors: new Set(),
+            color: data.stats.factions[c.faction].color,
         };
     });
-    cells ??= castles.map(c => castleCell(c, castles));
     const byIndex = new Map(castles.map(c => [c.index, c]));
+    if (!cells && previous?.length === castles.length && castles.every(({ index, x, y, team }, i) => {
+        const cell = previous[i];
+        return cell.index === index && cell.x === x && cell.y === y && cell.team === team;
+    })) cells = previous;
+    cells ??= castles.map(c => castleCell(c, castles, byIndex));
+    previous = cells;
     for (const a of castles) {
         for (const index of a.adjacent_castle_indices) {
             const b = byIndex.get(index);

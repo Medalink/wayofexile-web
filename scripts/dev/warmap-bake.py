@@ -15,7 +15,7 @@ payloads = {}
 manifest = {
     'patch': job['patch'], 'files': files,
     'geometry': {
-        'up': '+Y', 'camera': '+Z', 'pitchDegrees': 50, 'footprint': 1,
+        'up': '+Y', 'camera': '+Z', 'pitchDegrees': 33, 'footprint': 1,
         'doubleSided': True, 'uvOrigin': 'top-left', 'wrap': 'repeat',
         'materialRanges': 'first and count in indices relative to indexOffset in bytes',
         'stride': 14, 'indexType': 'UNSIGNED_SHORT', 'byteOrder': 'little',
@@ -55,8 +55,10 @@ def image(name):
 
 
 def webp(name, im, kind, quality=88, lossless=False, **details):
+    if name in job['images']:
+        details['source'] = job['images'][name]['source']
     buffer = io.BytesIO()
-    im.save(buffer, 'WEBP', quality=quality, lossless=lossless, method=5)
+    im.save(buffer, 'WEBP', quality=quality, lossless=lossless, method=6 if kind == 'interface' else 5)
     return emit(name + '.webp', buffer.getvalue(), kind, width=im.width, height=im.height, **details)
 
 
@@ -73,7 +75,8 @@ def atlas(name, keys, width):
     sheet = Image.new('RGBA', (width, bottom + 4))
     for key, (x, y, w, h) in rects.items():
         sheet.paste(tiles[key], (x, y))
-    webp(name, sheet, 'atlas', lossless=name == 'markers', quality=94, rects=rects, rectOrder='x,y,width,height')
+    sources = {key: {field: job['images'][key][field] for field in ('source', 'rect')} for key in keys}
+    webp(name, sheet, 'atlas', quality=94, sources=sources, rects=rects, rectOrder='x,y,width,height')
 
 
 def tile_edges(im):
@@ -110,7 +113,7 @@ def surface(material, size, ground=False):
 def decode(model):
     data = base64.b64decode(model['data'])
     batches, layout, faces, vertices = struct.unpack_from('<HIII', data, 38)
-    stride = {568: 24, 569: 28}[layout]
+    stride = {568: 24, 569: 28, 570: 28}[layout]
     offset = 52 + 8 * batches
     indices = np.frombuffer(data, '<u2', faces * 3, offset).reshape(-1, 3)
     assert indices.max() < vertices
@@ -118,12 +121,28 @@ def decode(model):
     pos = np.ndarray((vertices, 3), '<f4', data, offset, (stride, 4)).astype(float)
     uv = np.ndarray((vertices, 2), '<f2', data, offset + 20, (stride, 2))
     assert np.isfinite(uv).all() and np.allclose(np.r_[pos.min(0), pos.max(0)], model['bounds'], atol=.01)
+    if model['source'].endswith('/egm_foliageconifer01.fmt'):
+        uv = uv.astype(float)
+        crowns = [(0, 61, 140), (66, 161, 195), (165, 255, 195)]
+        for (left, right, bottom), card, plane in zip(crowns, uv.reshape(3, 6, 2), pos.reshape(3, 6, 3), strict=True):
+            across = (card[:, 0] - card[:, 0].min()) / np.ptp(card[:, 0])
+            height = -card[:, 1] * 4
+            card[:, 0] = (left + (right - left) * across) / 256
+            card[:, 1] = (1 - height) * bottom / 256
+            plane[:, 0] = plane[:, 0].mean() + (across - .5) * (right - left)
+            plane[:, 1] = plane[:, 1].mean()
+            plane[:, 2] = -height * bottom * .64
     angle = np.radians(model['angle'])
     c, s = np.cos(angle), np.sin(angle)
     pos = pos @ np.array([[c, 0, -s], [s, 0, c], [0, -1, 0]])
     center = (pos.min(0) + pos.max(0)) / 2
     center[1] = pos[:, 1].min()
     pos = (pos - center) / np.ptp(pos[:, [0, 2]], axis=0).max()
+    if model['source'].endswith('/egmmountain01a.fmt'):
+        rock, = model['materials']
+        first = rock['first'] // 3
+        indices = indices[first:first + rock['count'] // 3]
+        rock['first'] = 0
     a, b, c = pos[indices].transpose(1, 0, 2)
     normals = np.zeros_like(pos)
     np.add.at(normals, indices, np.cross(b - a, c - a)[:, None, :])
@@ -142,7 +161,7 @@ def mesh(name, model):
     materials = model['materials']
     end = 0
     fortress = model['source'].endswith('_fortress.fmt')
-    texture_size = 512 if fortress else 320
+    texture_size = 512 if fortress else 256
     for material in materials:
         assert material['first'] == end and material['count'] % 3 == 0
         end += material['count']
@@ -158,7 +177,7 @@ def mesh(name, model):
 
 
 def sprite(name, pos, uv, indices, materials):
-    pitch = np.radians(50)
+    pitch = np.radians(33)
     c, s = np.cos(pitch), np.sin(pitch)
     screen = pos @ np.array([[1, 0, 0], [0, -c, s], [0, s, c]])
     center = (screen[:, :2].min(0) + screen[:, :2].max(0)) / 2
@@ -202,7 +221,7 @@ def sprite(name, pos, uv, indices, materials):
             tile[visible, 3] = 255
     anchor = (.5 - center * scale).round(6).tolist()
     return webp(f'{name}-512', Image.fromarray(rgba).resize((512, 512), Image.Resampling.LANCZOS),
-                 'sprite', quality=93, anchor=anchor, footprint=round(float(scale), 6))
+                 'sprite', quality=93, source=name + '.bin', anchor=anchor, footprint=round(float(scale), 6))
 
 
 def effect(name, spec):
@@ -217,13 +236,14 @@ def effect(name, spec):
     if cols > 1:
         cell = min(128, im.width // cols)
         im = im.resize((cell * cols, cell * rows), Image.Resampling.LANCZOS)
-    if name.startswith('fog'):
-        im.thumbnail((768, 384), Image.Resampling.LANCZOS)
     webp(name, im, 'effect', **spec, frames=cols * rows, order='row-major from top left')
 
 
-atlas('markers', job['markers'], 1024)
 atlas('chrome', job['chrome'], 1536)
+for key in job['portraits']:
+    tile = image(key)
+    tile.thumbnail((280, 280), Image.Resampling.LANCZOS)
+    webp(key, tile, 'interface')
 for model_name, model in job['models'].items():
     mesh(model_name, model)
 for biome in job['ground'].values():
@@ -234,9 +254,9 @@ for effect_name, spec in job['effects'].items():
 payloads['manifest.json'] = encode(manifest)
 total = sum(map(len, payloads.values()))
 first = total - sum(entry['bytes'] for name, entry in files.items()
-                    if name == 'chrome.webp' or entry['kind'] in ('sprite', 'effect'))
+                    if entry['kind'] in ('sprite', 'effect') or name.startswith(('icon-', 'chrome.', 'tent', 'construction', 'catapult', 'pine', 'rock')))
 print(len(payloads), 'files,', total, 'bytes,', first, 'first frame')
-for kind in ('mesh', 'ground', 'material', 'effect', 'sprite', 'atlas'):
+for kind in ('mesh', 'ground', 'material', 'effect', 'sprite', 'atlas', 'interface'):
     print(kind, sum(entry['bytes'] for entry in files.values() if entry['kind'] == kind))
 assert first <= 3_000_000 and total <= 8_000_000
 output.mkdir(exist_ok=True, parents=True)
