@@ -124,13 +124,12 @@ function place(ctx, state, view, mark, close) {
     const title = close && (castle === state.selected || castle.commanders >= 100);
     const width = close ? 146 : rank ? 38 : type === 'weak' ? 14 : 64;
     const height = close ? 34 + (title ? 21 : 0) + (rank || labels[type] ? 20 : 0) : width === 14 ? 14 : 20;
-    const limit = view.h - (small ? 104 : 60);
+    const limit = view.h - view.bottom;
     for (const side of offsets) {
         const x = Math.round(site.cx + side*(site.r+width/2+3));
         const bottom = Math.round(site.cy + (side ? height/2 : -site.r*.77-3));
         const top = bottom - height, left = x-width/2, right = x+width/2;
-        if (top < 5 || bottom > limit || left < 4 || right > view.w-4) continue;
-        if (!close && top < 105 && (left < 323 || right > view.w-240)) continue;
+        if (top < view.top + 5 || bottom > limit || left < 4 || right > view.w-4) continue;
         if (!fits(state,left,top,right,bottom,site)) continue;
         const box = site.box ??= {};
         box.left = left;

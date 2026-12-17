@@ -53,7 +53,12 @@ export function camera(stage, state, redraw, select) {
         }
         return !!destination;
     }
+    const summary = stage.parentElement.querySelector('#tactical-summary');
+    const footer = stage.parentElement.querySelector('.war-footer');
     const resize = () => {
+        const rect = stage.getBoundingClientRect();
+        view.top = summary.hidden ? 0 : summary.getBoundingClientRect().bottom - rect.top;
+        view.bottom = rect.bottom - footer.getBoundingClientRect().top;
         view.w = stage.clientWidth;
         view.h = stage.clientHeight;
         const cap = 2 - .5 * view.quality;
@@ -106,7 +111,9 @@ export function camera(stage, state, redraw, select) {
         startTime = time;
         frames = worst = 0;
     }
-    new ResizeObserver(resize).observe(stage);
+    const viewport = new ResizeObserver(resize);
+    for (const element of [stage, summary, footer]) viewport.observe(element);
+    document.fonts.addEventListener('loadingdone', resize);
     setInterval(() => {
         if (!document.hidden && pixelRatio !== devicePixelRatio) watchResolution();
     }, 1000);

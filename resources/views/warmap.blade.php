@@ -20,10 +20,10 @@
             <span id="updated" role="status">{{ $warmap->meta['sourceUpdatedAt'] ?? 'Awaiting castle data' }}</span>
             <button id="replay" aria-pressed="false" aria-controls="timeline" hidden>Replay</button>
             <button id="refresh" hidden>Refresh</button>
+            <button id="tactics" aria-pressed="true" hidden>Tactics</button>
+            <button id="filters" aria-expanded="false" aria-controls="filters-panel" hidden>Filters</button>
+            <button id="collapse" aria-controls="intel" aria-expanded="true" hidden>Hide panel</button>
         </div>
-        <button id="tactics" aria-pressed="true" hidden>Tactics</button>
-        <button id="filters" aria-expanded="false" aria-controls="filters-panel" hidden>Filters</button>
-        <button id="collapse" aria-controls="intel" aria-expanded="true" hidden>Hide panel</button>
     </header>
 
     <div class="war-stats">
@@ -65,16 +65,18 @@
                         <span>Flipped &lt; 1 hour</span>
                     </div>
                 </div>
-                <div class="war-total">
-                    <span id="commanders">{{ number_format($warmap->stats['totalCommanders']) }} commanders</span>
-                    <span id="sieges">{{ $warmap->stats['underAttackCount'] }} under attack</span>
-                </div>
-                <output id="map-status"></output>
-                <div class="war-controls">
-                    <button id="perspective" aria-label="3D view" aria-pressed="false" disabled><span>2D</span><span>3D</span></button>
-                    <button id="zoom-in" aria-label="Zoom in">+</button>
-                    <button id="zoom-out" aria-label="Zoom out">−</button>
-                    <button id="fit">Fit</button>
+                <div class="war-footer">
+                    <output id="map-status"></output>
+                    <div class="war-total">
+                        <span id="commanders">{{ number_format($warmap->stats['totalCommanders']) }} commanders</span>
+                        <span id="sieges">{{ $warmap->stats['underAttackCount'] }} under attack</span>
+                    </div>
+                    <div class="war-controls">
+                        <button id="perspective" aria-label="3D view" aria-pressed="false" disabled><span>2D</span><span>3D</span></button>
+                        <button id="zoom-in" aria-label="Zoom in">+</button>
+                        <button id="zoom-out" aria-label="Zoom out">−</button>
+                        <button id="fit">Fit</button>
+                    </div>
                 </div>
             </div>
             <section id="timeline" aria-label="Replay Timeline" hidden>

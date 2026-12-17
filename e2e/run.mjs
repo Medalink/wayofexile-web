@@ -499,6 +499,51 @@ async function run() {
         }) : null;
     })).then(() => true)`);
 
+    async function selectCastles(tab, castles, width, tilted, font) {
+        const label = `${width}px ${font} ${tilted ? '3D' : '2D'}`;
+        const { rect, top, bottom } = await tab.evaluate(`(async () => {
+            const button = document.querySelector('#perspective');
+            if (button.getAttribute('aria-pressed') !== '${tilted}') button.click();
+            await document.fonts.ready;
+            await new Promise(requestAnimationFrame);
+            await new Promise(requestAnimationFrame);
+            if (button.getAttribute('aria-pressed') !== '${tilted}') throw Error('War Map view did not switch');
+            const stage = document.querySelector('.war-stage');
+            stage.scrollIntoView({ block: 'center' });
+            const rect = stage.getBoundingClientRect();
+            const summary = document.querySelector('#tactical-summary');
+            const footer = document.querySelector('.war-footer');
+            return {
+                rect: rect.toJSON(),
+                top: summary.getBoundingClientRect().bottom - rect.top,
+                bottom: rect.bottom - footer.getBoundingClientRect().top,
+            };
+        })()`);
+        assert.ok(top > 0 && bottom > 0, `${label} missing map controls`);
+        const view = { w: Math.round(rect.width), h: Math.round(rect.height), top, bottom };
+        lens(view, tilted);
+        Object.assign(view, fit(view));
+        const targets = castles.map(castle => {
+            const point = project(view, castle.block_x, castle.block_y, 0, {});
+            return { index: castle.index, x: rect.x + point.x, y: rect.y + point.y };
+        });
+        const covered = await tab.evaluate(`(() => {
+            const stage = document.querySelector('.war-stage');
+            const boxes = [...document.querySelectorAll('#leaders, .war-key, .war-total, #map-status, .war-controls')]
+                .map(el => el.getBoundingClientRect());
+            return ${JSON.stringify(targets)}.filter(({ x, y }) => document.elementFromPoint(x, y) !== stage ||
+                boxes.some(b => x >= b.left && x < b.right && y >= b.top && y < b.bottom));
+        })()`);
+        assert.deepEqual(covered, [], `${label} covered castles: ${covered.map(p => '#' + p.index).join(', ')}`);
+        for (const { index, x, y } of targets) {
+            for (const type of ['mousePressed', 'mouseReleased']) {
+                await tab.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+            }
+            const pin = await tab.evaluate("document.querySelector('#inspect [data-pin]')?.dataset.pin");
+            assert.equal(pin, String(index), `${label} castle #${index}`);
+        }
+    }
+
     const inspectWarmap = async (tab, width) => {
         const data = await tab.evaluate(`(async () => {
             const stage = document.querySelector('.war-stage');
@@ -531,28 +576,15 @@ async function run() {
         })()`);
         assert.ok(data.webgl, `${width}px War Map did not enable 3D`);
         assert.ok(data.castles.length, 'No castles to select. Run php artisan wayofexile:import-castles e2e/castles');
-        for (const tilted of [true, false]) {
-            const rect = await tab.evaluate(`(async () => {
-                const button = document.querySelector('#perspective');
-                if (button.getAttribute('aria-pressed') !== '${tilted}') button.click();
-                await new Promise(requestAnimationFrame);
-                if (button.getAttribute('aria-pressed') !== '${tilted}') throw Error('War Map view did not switch');
-                return document.querySelector('.war-stage').getBoundingClientRect().toJSON();
-            })()`);
-            const view = { w: Math.round(rect.width), h: Math.round(rect.height) };
-            lens(view, tilted);
-            Object.assign(view, fit(view));
-            for (const castle of data.castles) {
-                const point = project(view, castle.block_x, castle.block_y, 0, {});
-                for (const type of ['mousePressed', 'mouseReleased']) {
-                    await tab.send('Input.dispatchMouseEvent', {
-                        type, x: rect.x + point.x, y: rect.y + point.y, button: 'left', clickCount: 1,
-                    });
-                }
-                const pin = await tab.evaluate("document.querySelector('#inspect [data-pin]')?.dataset.pin");
-                assert.equal(pin, String(castle.index), `${width}px ${tilted ? '3D' : '2D'} castle #${castle.index}`);
-            }
-        }
+        for (const tilted of [true, false]) await selectCastles(tab, data.castles, width, tilted, 'normal');
+        await tab.evaluate(`(() => {
+            const style = document.createElement('style');
+            style.id = 'wide-font';
+            style.textContent = '* { font-family: monospace !important; letter-spacing: 1px !important; }';
+            document.head.append(style);
+        })()`);
+        for (const tilted of [true, false]) await selectCastles(tab, data.castles, width, tilted, 'wide');
+        await tab.evaluate("document.querySelector('#wide-font').remove()");
         const result = await tab.evaluate(`(async () => {
             const stage = document.querySelector('.war-stage');
             const deadline = performance.now() + 8000;
@@ -789,7 +821,9 @@ async function run() {
                 { name: 'character-long-name', path: `/characters/${longSlug}`, expect: LONG_NAME, inspect: inspectLong },
             ];
             for (const item of routes) {
-                for (const [width, height] of [[1280, 800], [390, 844]]) {
+                const sizes = [[1280, 800], [390, 844]];
+                if (item.name === 'warmap') sizes.push([768, 800]);
+                for (const [width, height] of sizes) {
                     const tab = await browser.open(base + item.path, { width, height });
                     try {
                         assert.deepEqual(tab.problems, [], `${item.path} (${width}) problems: ${tab.problems.join('; ')}`);

@@ -42,7 +42,7 @@ function fixtureDepth(view, front) {
 export function layout(state, view) {
     const { map, sites } = state;
     if (view.cos && view.fitStretch > 1.7) {
-        const t = Math.max(0, Math.min(1, (view.zoom - 12) / 36));
+        const t = Math.max(0, Math.min(1, (view.zoom - view.fitZoom) / Math.max(1, 48 - view.fitZoom)));
         view.stretch = view.fitStretch + (1.7 - view.fitStretch) * t;
     }
     view.perspective = view.cos ? view.zoom / Math.max(view.focal, view.zoom * 6) : 0;
