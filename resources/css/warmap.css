@@ -253,16 +253,16 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: var(--chrome) .43% .71% / 258% 439%;
+  background: var(--chrome) .43% .99% / 258% 341.92%;
 }
-.war-banner [data-banner=Maraketh]::before { background-position-y: 31.63%; }
-.war-banner [data-banner=Karui]::before { background-position-y: 62.54%; }
+.war-banner [data-banner=Maraketh]::before { background-position-y: 44.31%; }
+.war-banner [data-banner=Karui]::before { background-position-y: 87.62%; }
 .war [role=tabpanel] h3::before {
   content: "";
   display: block;
   block-size: 17px;
   margin-block-end: 10px;
-  background: var(--chrome) .52% 99.42% / 202% 1929%;
+  background: var(--chrome) .52% 99.25% / 202% 1502.63%;
 }
 .war-banner p { margin: 2px 0 0; color: color-mix(in oklab, white 90%, var(--sd-fg-muted)); }
 .war-badges { margin-block-end: 14px; }

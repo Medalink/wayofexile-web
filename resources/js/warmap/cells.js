@@ -1,5 +1,5 @@
 export const outerRadius = 23.5;
-const bayRadius = 3.75;
+export const bayRadius = 3.75;
 const arcSegments = 96;
 const halfCircle = Array.from({ length: arcSegments + 1 }, (_, i) => {
     const angle = Math.PI * i / arcSegments;

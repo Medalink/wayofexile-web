@@ -54,13 +54,13 @@ export function layout(state, view) {
         for (const event of map.transitions) {
             if (event.index !== c.index) continue;
             if (event.type === 'siege_started' || event.type === 'siege_ended') {
-                const fade = Math.max(0, Math.min(1, event.offset / (map.effectDuration * .32)));
+                const fade = Math.max(0, Math.min(1, event.offset / (event.duration * .32)));
                 s.siege = event.type === 'siege_started' ? fade : 1 - fade;
                 s.fire = Math.max(s.siege, s.phase < 0 ? 0 : Math.sin(Math.PI * s.phase));
                 continue;
             }
             if (event.type !== 'flipped' && event.type !== 'captured') continue;
-            const phase = .4 + event.offset / map.effectDuration;
+            const phase = .4 + event.offset / event.duration;
             s.phase = phase;
             s.from = event.from ? names.indexOf(event.from.faction) : c.team;
             s.team = names.indexOf(event.to.faction);

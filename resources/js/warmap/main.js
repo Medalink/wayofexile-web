@@ -3,7 +3,7 @@ import { replay } from './replay.js';
 import { planner } from './planner.js';
 import { camera } from './camera.js';
 import { layout } from './scene.js';
-import { rendererGL, image } from './renderer-gl.js';
+import { rendererGL, image, asset } from './renderer-gl.js';
 import { renderer2D } from './renderer-2d.js';
 import { overlay } from './overlay.js';
 import { freshness, panels, showTab, standings } from './hud.js';
@@ -29,7 +29,7 @@ function renderer(cam, redraw) {
         switchView();
         try { localStorage.setItem('warmap-view', enabled ? '3D' : '2D'); } catch {}
     };
-    const manifest = fetch('/art/warmap/manifest.json').then(r => r.json());
+    const manifest = asset('manifest.json').then(r => r.json());
     Promise.all([manifest, image('markers.webp')]).then(([data, markers]) => {
         art.rects = data.files['markers.webp'].rects;
         art.markers = markers;
@@ -53,10 +53,11 @@ function renderer(cam, redraw) {
     async function load() {
         const token = ++version;
         try {
-            const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
+            const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, failIfMajorPerformanceCaveat: true });
             if (gl) {
-                const scene = await rendererGL(gl, await manifest, redraw);
-                if (token !== version || gl.isContextLost()) return;
+                const current = () => token === version && !gl.isContextLost();
+                const scene = await rendererGL(gl, await manifest, redraw, current);
+                if (!current()) return;
                 draw = scene;
                 switchView();
                 return;
@@ -75,9 +76,13 @@ function renderer(cam, redraw) {
     });
     canvas.addEventListener('webglcontextrestored', load);
     load();
+    let ambience = 0, lastTime;
     return (state, view, time, changed) => {
         if (changed) layout(state, view);
-        if (draw) draw(state, view, state.reducedMotion ? 0 : state.paused ? state.map.time % 600 : time / 1000, changed);
+        if (!state.paused) ambience += (time - (lastTime ?? time)) / 1000;
+        else if (!state.frozen) ambience = state.map.time % 600;
+        lastTime = state.paused ? null : time;
+        if (draw) draw(state, view, state.reducedMotion ? 0 : ambience, changed);
         else if (changed) fallback(state, view);
         if (changed) labels(state, view, cam.screen, !draw);
         return draw && !state.reducedMotion && !state.paused;
@@ -87,7 +92,7 @@ function renderer(cam, redraw) {
 function start(initial) {
     const state = {
         map: null, faction: '', account: '', anchorIndex: null, filters: new Set(),
-        selected: null, hover: null, sites: [],
+        selected: null, selectedIndex: null, hover: null, sites: [],
     };
     let frame, inView = true, dirty = true;
     function redraw() {
@@ -115,6 +120,7 @@ function start(initial) {
         if (!inView || document.hidden) return;
         const before = state.map;
         timeline.step(time);
+        cam.measure(time);
         const moving = cam.step(time);
         const v = cam.view;
         if (!v.w || !v.h) return;
@@ -147,6 +153,7 @@ function start(initial) {
     }
 
     function select(point, fly, tab = 'inspect') {
+        state.selectedIndex = point?.index;
         state.selected = point;
         state.hover = null;
         expand(true);
@@ -163,8 +170,8 @@ function start(initial) {
         state.map = map;
         state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
         if (reset || (!state.replaying && !map.byIndex.has(state.anchorIndex))) state.anchorIndex = null;
-        const selection = reset ? map.data.stats.hotspots[0]?.index : state.selected?.index;
-        state.selected = map.byIndex.get(selection);
+        if (reset) state.selectedIndex = map.data.stats.hotspots[0]?.index;
+        state.selected = map.byIndex.get(state.selectedIndex);
         standings(map);
         update(rendering);
         if (reset) cam.fitBounds(null, true);

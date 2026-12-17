@@ -20,6 +20,7 @@ precision highp float;
     return view => {
         gl.useProgram(handle);
         if (u.camera) gl.uniform4f(u.camera, view.x, view.y, view.zoom, view.perspective);
+        if (u.quality) gl.uniform1i(u.quality, view.quality);
         if (u.stretch) gl.uniform1f(u.stretch, view.stretch);
         if (u.lens) gl.uniform4f(u.lens, view.w, view.h, view.sin, view.cos);
         return u;
@@ -43,11 +44,17 @@ export function attributes(gl, first, sizes, instanced = false, offset = 0) {
     }
 }
 
-export function texture(gl, image) {
+export function texture(gl, image, ground = false) {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    const ext = ground && gl.getExtension('EXT_texture_filter_anisotropic');
+    if (ext) {
+        const limit = gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT);
+        gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(limit, 4));
+    }
     gl.generateMipmap(gl.TEXTURE_2D);
     return t;
 }
@@ -77,10 +84,17 @@ vec3 shadowPosition(vec3 p) {
 
 export const shade = lighting + `
 uniform highp sampler2DShadow depth;
+uniform int quality;
 float sunlight(vec3 p) {
     vec3 q = shadowPosition(p) * .5 + .5;
     q.z -= .002;
+    if (quality == 2) return .42 + .58 * texture(depth, q);
     float a = 0.;
+    if (quality == 1) {
+        for(int i=-1;i<=1;i+=2) for(int j=-1;j<=1;j+=2)
+            a += texture(depth, q + vec3(vec2(i,j)/3072.,0.));
+        return .42 + .58 * a / 4.;
+    }
     for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++)
         a += texture(depth, q + vec3(vec2(i,j)/2048.,0.));
     return .42 + .58 * a / 9.;

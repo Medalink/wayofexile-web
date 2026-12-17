@@ -1,8 +1,9 @@
+import { bayRadius, outerRadius } from './cells.js';
 import { fit, lens, project, offset } from './projection.js';
 
 export function camera(stage, state, redraw, select) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    const view = { x: 0, y: 0, zoom: 1, w: 0, h: 0, sin: 1, cos: 0, perspective: 0 };
+    const view = { quality: 0, x: 0, y: 0, zoom: 1, w: 0, h: 0, sin: 1, cos: 0, perspective: 0 };
     let destination, last, fitted = true;
     function screen(p) {
         return project(view, p.x, p.y, 0, {});
@@ -12,9 +13,21 @@ export function camera(stage, state, redraw, select) {
         return { x: view.x + q.x, y: view.y + q.y };
     }
     const limit = z => Math.max(Math.min(view.w / 80, view.h / 80), Math.min(320, z));
+    function constrain(p) {
+        const margin = .25 * Math.min(view.w, view.h / view.stretch) / p.zoom;
+        p.y = Math.max(-margin, p.y);
+        const y = Math.max(0, p.y);
+        const radius = Math.hypot(p.x, y);
+        const bound = Math.max(bayRadius - margin, Math.min(outerRadius + margin, radius));
+        if (bound !== radius) {
+            p.x = radius ? p.x * bound / radius : 0;
+            p.y = radius ? y * bound / radius : bound;
+        }
+    }
     function focusWorld(x, y, zoom, instant = false) {
         fitted = false;
         destination = { x, y, zoom: limit(zoom) };
+        constrain(destination);
         last = performance.now();
         state.hover = null;
         if (instant || motion.matches) {
@@ -48,15 +61,45 @@ export function camera(stage, state, redraw, select) {
     const resize = () => {
         view.w = stage.clientWidth;
         view.h = stage.clientHeight;
-        view.dpr = Math.min(2, devicePixelRatio);
-        view.samples = Math.max(1, Math.min(2, Math.sqrt(3000000 / (view.w * view.h))));
+        const cap = 2 - .5 * view.quality;
+        view.dpr = Math.min(cap, devicePixelRatio);
+        view.samples = Math.max(1, Math.min(cap, Math.sqrt(3000000 / (view.w * view.h))));
         lens(view, !!view.cos);
         if (fitted && view.w && view.h) fitBounds(null, true);
+        else constrain(view);
+        if (destination) constrain(destination);
         redraw();
     };
+    let resolution, pixelRatio;
+    function watchResolution() {
+        resolution?.removeEventListener('change', watchResolution);
+        pixelRatio = devicePixelRatio;
+        resolution = matchMedia('(resolution: ' + pixelRatio + 'dppx)');
+        resolution.addEventListener('change', watchResolution);
+        resize();
+    }
+    let lastFrame, startTime, frames;
+    function measure(time) {
+        if (view.quality === 2) return;
+        if (!lastFrame || time - lastFrame > 250 || state.paused || state.reducedMotion) {
+            startTime = time;
+            frames = 0;
+        } else if (time - startTime >= 1000) {
+            if (time - startTime > 20 * (frames + 1)) {
+                view.quality++;
+                resize();
+            }
+            startTime = time;
+            frames = 0;
+        } else frames++;
+        lastFrame = time;
+    }
     new ResizeObserver(resize).observe(stage);
+    setInterval(() => {
+        if (!document.hidden && pixelRatio !== devicePixelRatio) watchResolution();
+    }, 1000);
     motion.addEventListener('change', redraw);
-    resize();
+    watchResolution();
 
     const pointers = new Map();
     let start;
@@ -133,5 +176,5 @@ export function camera(stage, state, redraw, select) {
         else return;
         e.preventDefault();
     });
-    return { view, screen, step, perspective, fitBounds, focusWorld, zoom };
+    return { view, screen, step, measure, perspective, fitBounds, focusWorld, zoom };
 }

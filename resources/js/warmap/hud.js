@@ -53,7 +53,7 @@ function inspect(state) {
         <p>${team.stronghold} · (${c.x}, ${c.y})</p></div>
         <div class="war-badges">${badges}</div>
         <div class="war-strength"><b>${percent(c)} strength</b><span>${num(c.commanders)} commanders</span></div>
-        <progress max="1" value="${c.relative_strength}" style="--team:${c.color}" aria-label="Castle strength"></progress>
+        <progress max="100" value="${Math.round(c.relative_strength * 100)}" style="--team:${c.color}" aria-label="Castle strength"></progress>
         <p>Held by ${owner(c.account)}</p>
         <p class="muted">Captured ${date(c.captured)}</p>
         <p>${c.distanceFromOrigin.toFixed(1)} blocks from Base Camp</p>
@@ -128,7 +128,14 @@ const rendered = new WeakMap();
 function content(panel, html) {
     if (rendered.get(panel) === html) return;
     rendered.set(panel, html);
+    const focused = document.activeElement;
+    const key = panel.contains(focused) && focused.matches('button') ? Object.keys(focused.dataset)[0] : null;
+    const selector = key && '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]';
+    const index = selector && Array.prototype.indexOf.call(panel.querySelectorAll(selector), focused);
+    const expanded = panel.querySelector('details')?.open;
     panel.innerHTML = html;
+    if (expanded) panel.querySelector('details')?.setAttribute('open', '');
+    if (selector) panel.querySelectorAll(selector)[index]?.focus({ preventScroll: true });
 }
 
 export function panels(state) {

@@ -3,6 +3,7 @@ import { sprites } from './sprites.js';
 
 const cycle = n => n - Math.floor(n);
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
+const sparkLimit = 3600;
 const hot = c => c.flags.UnderAttack || c.relative_strength < .25;
 
 export function effects(gl, manifest) {
@@ -11,7 +12,7 @@ export function effects(gl, manifest) {
     const smoke = batch('smoke', 900), fire = batch('flame', 900, 2), torch = batch('torch', 500, 2);
     const glow = batch(null, 2400, 1), embers = batch('embers', 8400), trail = batch('trail', 400);
     const dust = batch('dust', 400), wave = batch('shockwave', 100, 3), blast = batch('explosion', 100, 3);
-    const roads = batch(null, 600, 4), troops = batch(null, 1000, 6), sparks = batch(null, 3600, 1);
+    const roads = batch(null, 600, 4), troops = batch(null, 1000, 6), sparks = batch(null, sparkLimit, 1);
     const surface = [fog, mist, roads, troops, sparks], sky = [smoke, dust, glow, wave, fire, torch, embers, trail, blast];
     const a = {}, b = {}, point = {};
 
@@ -38,7 +39,7 @@ export function effects(gl, manifest) {
             const flame = i % 3 ? fire : torch;
             flame(px, py-r*.26, r*1.25, r*1.18, 1,.62,.19,.77*flameStrength, t*.78+i*.36);
         }
-        for (let i = 0; i < 54; i++) {
+        for (let i = 0; i < (54 >> view.quality); i++) {
             const k = cycle(t * (.37+.15*Math.sin(i)) + i*.617);
             const r = Math.max(2, d*(.008+.014*Math.sin(i)**2)*(1-k*.4));
             embers(x+d*(Math.sin(i*22)*.27+k*k*.22+Math.sin(i+7*t)*.023), y-d*(k*.78+.13*Math.sin(i)),
@@ -81,15 +82,32 @@ export function effects(gl, manifest) {
 
     function frontlines(map, view, t) {
         const scale = Math.min(1, view.zoom / 23);
+        let total = 0;
         for (const cell of map.cells) {
             const c = map.byIndex.get(cell.index);
             for (const edge of cell.borders) {
                 if (edge.rival === null) continue;
                 project(view, edge.a.x, edge.a.y, 0, a);
                 project(view, edge.b.x, edge.b.y, 0, b);
+                edge.sparks = 0;
                 if (Math.max(a.x,b.x)<0 || Math.min(a.x,b.x)>view.w || Math.max(a.y,b.y)<0 || Math.min(a.y,b.y)>view.h) continue;
-                const intense = hot(c) || hot(map.byIndex.get(edge.rival));
-                const count = Math.min(40, Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/(intense ? 8 : 18)));
+                edge.intense = hot(c) || hot(map.byIndex.get(edge.rival));
+                edge.sparks = Math.min(40, Math.ceil(Math.hypot(a.x-b.x,a.y-b.y)/(edge.intense ? 8 : 18)));
+                total += edge.sparks;
+            }
+        }
+        const share = Math.min(1, sparkLimit / total) / (1 << view.quality);
+        let carry = .5;
+        for (const cell of map.cells) {
+            for (const edge of cell.borders) {
+                if (!edge.sparks) continue;
+                carry += edge.sparks * share;
+                const count = Math.floor(carry);
+                carry -= count;
+                if (!count) continue;
+                const intense = edge.intense;
+                project(view, edge.a.x, edge.a.y, 0, a);
+                project(view, edge.b.x, edge.b.y, 0, b);
                 for (let i = 0; i < count; i++) {
                     const seed = i*7.14+cell.index*3.73+edge.rival;
                     const k = cycle(seed+t*(.5+.14*Math.sin(seed)));
@@ -129,7 +147,7 @@ export function effects(gl, manifest) {
         if (!state.reducedMotion) {
             frontlines(state.map, view, time);
             march(state.map, view);
-            for (let i=0;i<10;i++) {
+            for (let i=0;i<10;i+=1+view.quality) {
                 const w = Math.min(view.w,view.h*2.1)*(.46+.09*(i%3));
                 const x = (i%5)*view.w*.26 + Math.sin(time*.13+i*3.7)*view.w*.115;
                 const y = (i<5 ? 0 : view.h) + Math.cos(time*.18+i*9)*view.h*.09;

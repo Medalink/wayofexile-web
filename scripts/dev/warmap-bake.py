@@ -26,7 +26,7 @@ manifest = {
         },
     },
     'normalEncoding': 'Linear RG tangent XY. Scale by 2 and subtract 1, then recover positive Z.',
-    'ground': job['ground'], 'factions': 'factions.json',
+    'ground': job['ground'],
     'spriteUnits': 'anchor and footprint are fractions of the square image from top left',
 }
 
@@ -74,15 +74,6 @@ def atlas(name, keys, width):
     for key, (x, y, w, h) in rects.items():
         sheet.paste(tiles[key], (x, y))
     webp(name, sheet, 'atlas', lossless=name == 'markers', quality=94, rects=rects, rectOrder='x,y,width,height')
-
-
-def sample_crown(color):
-    rgb = np.asarray(image('crown' + color).convert('RGB'), dtype=int)
-    r, g, b = rgb.transpose(2, 0, 1)
-    score = {'Blue': 2 * b - r - g, 'Yellow': np.minimum(r, g) - b,
-             'Green': 2 * g - r - b, 'Red': 2 * r - g - b}[color]
-    pixels = rgb[score >= np.percentile(score, 99)]
-    return '#' + bytes(np.median(pixels, axis=0).round().astype('uint8')).hex()
 
 
 def tile_edges(im):
@@ -151,7 +142,7 @@ def mesh(name, model):
     materials = model['materials']
     end = 0
     fortress = model['source'].endswith('_fortress.fmt')
-    texture_size = 512 if fortress else {'catapult': 320, 'tent': 320, 'brazier': 128}[name]
+    texture_size = 512 if fortress else 320
     for material in materials:
         assert material['first'] == end and material['count'] % 3 == 0
         end += material['count']
@@ -161,12 +152,12 @@ def mesh(name, model):
                 height=round(float(pos[:, 1].max()), 5), source=model['source'], materials=materials)
     if name == 'ezomyte':
         meta['view'] = 'Open back. Keep camera within 20 degrees of +Z toward the front.'
-    if fortress:
-        meta['sprites'] = sprites(name, pos, uv, indices, materials)
+    if fortress and name != 'construction':
+        meta['sprite'] = sprite(name, pos, uv, indices, materials)
     emit(name + '.bin', vertices.tobytes() + indices.tobytes(), 'mesh', **meta)
 
 
-def sprites(name, pos, uv, indices, materials):
+def sprite(name, pos, uv, indices, materials):
     pitch = np.radians(50)
     c, s = np.cos(pitch), np.sin(pitch)
     screen = pos @ np.array([[1, 0, 0], [0, -c, s], [0, s, c]])
@@ -210,8 +201,8 @@ def sprites(name, pos, uv, indices, materials):
             tile[visible, :3] = np.minimum(255, tex[ty, tx] * shades[f])
             tile[visible, 3] = 255
     anchor = (.5 - center * scale).round(6).tolist()
-    return [webp(f'{name}-{n}', Image.fromarray(rgba).resize((n, n), Image.Resampling.LANCZOS),
-                 'sprite', quality=93, anchor=anchor, footprint=round(float(scale), 6)) for n in (256, 512)]
+    return webp(f'{name}-512', Image.fromarray(rgba).resize((512, 512), Image.Resampling.LANCZOS),
+                 'sprite', quality=93, anchor=anchor, footprint=round(float(scale), 6))
 
 
 def effect(name, spec):
@@ -231,9 +222,6 @@ def effect(name, spec):
     webp(name, im, 'effect', **spec, frames=cols * rows, order='row-major from top left')
 
 
-for faction in job['factions'].values():
-    faction['color'] = sample_crown(faction['atlas'])
-emit('factions.json', encode(job['factions']), 'data')
 atlas('markers', job['markers'], 1024)
 atlas('chrome', job['chrome'], 1536)
 for model_name, model in job['models'].items():

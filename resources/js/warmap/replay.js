@@ -19,9 +19,10 @@ export function replay(state, initial, load, redraw) {
     const bar = $('#timeline'), message = $('#replay-message'), controls = $('#replay-controls');
     const windows = [];
     const pending = new Map();
+    const durations = new Map();
     let rate, live, latest, series, first, last, cursor, liveAnchor, mode, request, timer;
     let nextRequest = 0, prefetchTimer, urlTimer, markersAt;
-    let speed = 1, previous, lastUrl = -Infinity, lastLabel, dirty = false;
+    let urlFailures = 0, speed = 1, previous, lastUrl = -Infinity, lastLabel, dirty = false;
 
     function address() {
         const link = new URL(location.href);
@@ -32,7 +33,7 @@ export function replay(state, initial, load, redraw) {
     }
 
     function url(force = false) {
-        if (!force && mode === 'intro') return;
+        if (urlFailures >= 3 || !force && mode === 'intro') return;
         clearTimeout(urlTimer);
         const delay = lastUrl + 400 - performance.now();
         if (delay > 0) {
@@ -45,8 +46,9 @@ export function replay(state, initial, load, redraw) {
             lastUrl = performance.now();
             try {
                 history.replaceState(history.state, '', href);
+                urlFailures = 0;
             } catch {
-                urlTimer = setTimeout(() => url(true), 1000);
+                if (++urlFailures < 3) urlTimer = setTimeout(() => url(true), 1000);
                 return;
             }
         }
@@ -62,6 +64,7 @@ export function replay(state, initial, load, redraw) {
         mode = next;
         state.replaying = mode !== 'live';
         state.paused = mode === 'paused';
+        state.frozen = false;
         bar.hidden = !state.replaying;
         toggle.setAttribute('aria-pressed', state.replaying);
         play.textContent = mode === 'playing' || mode === 'intro' ? 'Pause' : 'Play';
@@ -82,7 +85,7 @@ export function replay(state, initial, load, redraw) {
         state.anchorIndex = liveAnchor;
         cursor = last;
         url(true);
-        load(stateAt(latest, last));
+        load(stateAt(latest, last, effectDuration));
     }
 
     function label() {
@@ -205,6 +208,8 @@ export function replay(state, initial, load, redraw) {
     function open(t, intro = false) {
         cancel();
         liveAnchor = state.anchorIndex;
+        durations.clear();
+        rate = 60 * speed;
         setMode(intro ? 'intro' : 'paused');
         cursor = t;
         const cached = windows.find(w => contains(w, t));
@@ -247,7 +252,7 @@ export function replay(state, initial, load, redraw) {
         state.reducedMotion = motion.matches;
         if (mode !== 'live') state.anchorIndex = liveAnchor;
         setMode('live');
-        if (!animate || motion.matches) load(stateAt(latest, last), reset);
+        if (!animate || motion.matches) load(stateAt(latest, last, effectDuration), reset);
         if (paused) return open(linked);
         url(true);
         if (last && !motion.matches && (intro || animate)) {
@@ -256,7 +261,35 @@ export function replay(state, initial, load, redraw) {
         }
     }
 
+    function pause() {
+        if (mode !== 'paused') {
+            setMode('paused');
+            state.frozen = true;
+        }
+        url(true);
+    }
+
+    function effectDuration(event) {
+        return durations.get(event.at) ?? rate * 1.6;
+    }
+
+    function changeRate() {
+        const next = 60 * speed;
+        if (next === rate) return;
+        for (const event of series.events) {
+            const remaining = event.at - cursor;
+            const duration = effectDuration(event);
+            if (remaining <= .4 * duration) durations.set(event.at, duration);
+            else if (remaining < .4 * next * 1.6) durations.set(event.at, remaining / .4);
+            else durations.delete(event.at);
+        }
+        rate = next;
+    }
+
     function seek(t, force) {
+        state.frozen = false;
+        durations.clear();
+        rate = 60 * speed;
         setMode('paused');
         cursor = Math.max(first, Math.min(last, t));
         dirty = true;
@@ -273,9 +306,9 @@ export function replay(state, initial, load, redraw) {
         previous = now;
         if (cursor >= last && running) {
             const tail = !state.reducedMotion && series.frames.at(-1).at === last &&
-                series.events.some(event => event.at + rate * .96 > cursor);
+                series.events.some(event => event.at + effectDuration(event) * .6 > cursor);
             if (!tail) return close();
-            load(stateAt(series, cursor, rate), false, true);
+            load(stateAt(series, cursor, effectDuration), false, true);
             redraw();
             return;
         }
@@ -295,22 +328,22 @@ export function replay(state, initial, load, redraw) {
             prefetch();
         }
         bar.removeAttribute('aria-busy');
-        load(stateAt(series, cursor, running ? rate : 0), false, true);
+        load(stateAt(series, cursor, effectDuration), false, true);
         if (running) redraw();
     }
 
     function togglePlay() {
-        if (mode !== 'paused') return seek(cursor, true);
-        if (cursor >= last) cursor = Math.max(first, last - 1200);
+        if (mode !== 'paused') return pause();
+        if (cursor >= last && !state.frozen) cursor = Math.max(first, last - 1200);
         setMode('playing');
-        rate = 60 * speed;
+        changeRate();
         redraw();
     }
 
     play.onclick = togglePlay;
     $('#speed').onclick = event => {
         speed = speed === 16 ? 1 : speed * 4;
-        rate = 60 * speed;
+        changeRate();
         event.currentTarget.textContent = speed + 'x';
     };
     scrub.oninput = () => seek(scrub.valueAsNumber, false);
@@ -322,7 +355,7 @@ export function replay(state, initial, load, redraw) {
     };
     $('#copy-link').onclick = async event => {
         const button = event.currentTarget;
-        seek(cursor, true);
+        pause();
         try {
             await navigator.clipboard.writeText(address().href.replaceAll('%3A', ':'));
             button.textContent = 'Copied';
@@ -334,7 +367,7 @@ export function replay(state, initial, load, redraw) {
 
     function skip(event) {
         if (event.type === 'keydown' && !['Escape', ' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-        if (mode !== 'intro' || event.target.closest('#play, #copy-link, #live, #scrub')) return;
+        if (mode !== 'intro' || event.target.closest('#replay, #play, #copy-link, #live, #scrub, .war-stage')) return;
         close();
     }
     for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, skip, true);
@@ -345,7 +378,7 @@ export function replay(state, initial, load, redraw) {
     document.addEventListener('keydown', event => {
         if (event.defaultPrevented || bar.hidden || controls.hidden || event.altKey || event.ctrlKey || event.metaKey) return;
         if (event.target.matches('input:not(#scrub), textarea, select, [contenteditable]')) return;
-        if (event.key === ' ' && (event.target === toggle || !event.target.matches('button, a'))) {
+        if (event.key === ' ' && event.target === document.body) {
             event.preventDefault();
             return togglePlay();
         }

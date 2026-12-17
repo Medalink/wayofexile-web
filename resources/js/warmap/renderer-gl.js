@@ -4,6 +4,12 @@ import { fortresses } from './fortresses.js';
 import { ground } from './ground.js';
 
 const base = '/art/warmap/';
+export async function asset(name) {
+    const response = await fetch(base + name);
+    if (!response.ok) throw Error(name + ' returned ' + response.status);
+    return response;
+}
+
 export async function image(name) {
     const img = new Image();
     img.src = base + name;
@@ -11,19 +17,23 @@ export async function image(name) {
     return img;
 }
 
-export async function rendererGL(gl, manifest, redraw) {
+export async function rendererGL(gl, manifest, redraw, current) {
     const files = Object.entries(manifest.files);
     async function load(names) {
         const assets = {};
         await Promise.all(files.map(async ([key, file]) => {
             if (!names.includes(key.split(/[.-]/)[0])) return;
-            if (file.kind === 'mesh') assets[key] = await (await fetch(base + key)).arrayBuffer();
-            if (file.kind === 'ground' || file.kind === 'material') assets[key] = texture(gl, await image(key));
+            if (file.kind === 'mesh') assets[key] = await (await asset(key)).arrayBuffer();
+            if (file.kind === 'ground' || file.kind === 'material') {
+                const source = await image(key);
+                if (current()) assets[key] = texture(gl, source, file.kind === 'ground');
+            }
         }));
         return assets;
     }
     const factions = ['ezomyte', 'maraketh', 'karui'];
     const assets = await load([...factions, 'grass', 'forest', 'sand', 'hills']);
+    if (!current()) return;
     const models = fortresses(gl, manifest, assets, factions);
     const terrain = ground(gl, assets, models.depth);
     const fx = effects(gl, manifest);
@@ -31,14 +41,16 @@ export async function rendererGL(gl, manifest, redraw) {
     async function loadProps() {
         const names = ['construction', 'catapult', 'tent'];
         Object.assign(assets, await load(names));
+        if (!current()) return;
         models.install(names);
         redraw();
     }
     function loadEffects() {
         const names = ['fog1', 'fog3', 'smoke', 'torch', 'flame', 'embers', 'dust', 'shockwave', 'explosion', 'trail'];
         Promise.allSettled(names.map(async name => {
-            fx.sheets[name] = texture(gl, await image(name + '.webp'));
-        })).then(redraw);
+            const source = await image(name + '.webp');
+            if (current()) fx.sheets[name] = texture(gl, source);
+        })).then(() => { if (current()) redraw(); });
     }
     return (state, view, time, changed) => {
         if (changed) models.update(state.sites, view);
