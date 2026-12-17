@@ -516,10 +516,6 @@ async function run() {
             }
             document.querySelector('#attack-tab').click();
             document.querySelector('[data-faction=Ezomyte]').click();
-            const orient = document.querySelector('#orient');
-            orient.click();
-            const north = new URL(location.href).searchParams.get('orient') === 'north';
-            orient.click();
             document.querySelector('#replay').click();
             const message = document.querySelector('#replay-message');
             while (!message.hidden && message.textContent === 'Loading snapshots…' && performance.now() < deadline) {
@@ -536,14 +532,13 @@ async function run() {
             const bonus = document.querySelector('#targets').innerText.includes('rarity');
             document.querySelector('#inspect-tab').click();
             return {
-                labels, bonus, north, replay, minText, overflow,
+                labels, bonus, replay, minText, overflow,
                 rendered: canvases.filter(c => c.width >= stage.clientWidth && c.height >= stage.clientHeight && c.offsetWidth > 0).length,
             };
         })()`);
         assert.deepEqual(result.labels, ['Inspector', 'Attack Plan', 'War Feed']);
         assert.equal(result.rendered, 2);
         assert.equal(result.bonus, true);
-        assert.equal(result.north, true);
         assert.equal(result.replay, true);
         assert.ok(result.minText >= 14);
         assert.ok(result.overflow <= 0);

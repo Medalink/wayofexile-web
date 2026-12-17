@@ -1,22 +1,14 @@
+import { outerRadius } from './cells.js';
 import { radius } from './model.js';
 
 export function camera(stage, state, redraw, select) {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
-    let orient = new URL(location.href).searchParams.get('orient');
-    if (!orient) {
-        try { orient = localStorage.getItem('warmap-orient'); } catch {}
-    }
-    const view = { x: 0, y: 0, zoom: 1, w: 0, h: 0, angle: orient === 'north' ? 0 : Math.PI / 4 };
+    const view = { x: 0, y: 0, zoom: 1, w: 0, h: 0 };
     let destination, last, fitted = true;
-    function rotate(x, y, angle) {
-        const c = Math.cos(angle), s = Math.sin(angle);
-        return { x: c * x - s * y, y: s * x + c * y };
-    }
     function screen(p) {
-        const q = rotate(p.x - view.x, p.y - view.y, view.angle);
-        return { x: view.w / 2 + q.x * view.zoom, y: view.h / 2 - q.y * view.zoom };
+        return { x: view.w / 2 + (p.x - view.x) * view.zoom, y: view.h / 2 - (p.y - view.y) * view.zoom };
     }
-    const offset = (p, z) => rotate((p.x - view.w / 2) / z, (view.h / 2 - p.y) / z, -view.angle);
+    const offset = (p, z) => ({ x: (p.x - view.w / 2) / z, y: (view.h / 2 - p.y) / z });
     function world(p) {
         const q = offset(p, view.zoom);
         return { x: view.x + q.x, y: view.y + q.y };
@@ -34,14 +26,17 @@ export function camera(stage, state, redraw, select) {
         redraw();
     }
     function fitBounds(points, instant = false) {
-        const all = (points ?? [...state.map.castles, ...state.map.nodes]).map(p => rotate(p.x, p.y, view.angle));
-        const xs = all.map(p => p.x), ys = all.map(p => p.y);
+        if (!points) {
+            const top = 23, bottom = 67;
+            const zoom = Math.min((view.w - 30) / (2 * outerRadius), (view.h - top - bottom) / outerRadius);
+            focusWorld(0, outerRadius / 2 + (top - bottom) / (2 * zoom), zoom, instant);
+            fitted = true;
+            return;
+        }
+        const xs = points.map(p => p.x), ys = points.map(p => p.y);
         const left = Math.min(...xs), right = Math.max(...xs), top = Math.max(...ys), bottom = Math.min(...ys);
-        const margin = points && points !== state.map.nodes ? 140 : 64;
-        const z = Math.min((view.w - margin) / (right - left), (view.h - margin) / (top - bottom));
-        const center = rotate((left + right) / 2, (top + bottom) / 2, -view.angle);
-        focusWorld(center.x, center.y, Math.min(90, z), instant);
-        fitted = !points;
+        const z = Math.min((view.w - 140) / (right - left), (view.h - 140) / (top - bottom));
+        focusWorld((left + right) / 2, (top + bottom) / 2, Math.min(90, z), instant);
     }
     function step(time) {
         if (!destination) return false;
@@ -72,7 +67,7 @@ export function camera(stage, state, redraw, select) {
         const rect = stage.getBoundingClientRect();
         return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     };
-    const hit = p => state.map.hit(world(p), Math.max(13, radius(view.zoom) + 4) / view.zoom, state.starter);
+    const hit = p => state.map.hit(world(p), Math.max(13, radius(view.zoom) + 4) / view.zoom);
     const midpoint = () => {
         const [a, b = a] = pointers.values();
         return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, span: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) };
@@ -92,7 +87,9 @@ export function camera(stage, state, redraw, select) {
     stage.addEventListener('pointermove', e => {
         const p = position(e);
         if (!pointers.has(e.pointerId)) {
-            state.hover = hit(p);
+            const castle = hit(p);
+            if (state.hover === castle) return;
+            state.hover = castle;
             stage.style.cursor = state.hover ? 'pointer' : 'grab';
             redraw();
             return;
@@ -120,31 +117,12 @@ export function camera(stage, state, redraw, select) {
         const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
         const direction = directions[e.key];
         if (direction) {
-            const q = rotate(...direction, -view.angle);
-            focusWorld(view.x + q.x * 90 / view.zoom, view.y + q.y * 90 / view.zoom, view.zoom);
+            focusWorld(view.x + direction[0] * 90 / view.zoom, view.y + direction[1] * 90 / view.zoom, view.zoom);
         } else if (e.key === '0') fitBounds();
         else if (e.key === 'Escape') select(null);
         else if (['+', '=', '-'].includes(e.key)) zoom(e.key === '-' ? 0.7 : 1.4);
         else return;
         e.preventDefault();
     });
-    const button = document.querySelector('#orient');
-    function orientation() {
-        button.textContent = view.angle ? 'In-Game (-45°)' : 'North-Up';
-        button.setAttribute('aria-pressed', !view.angle);
-        document.querySelector('.war-compass').style.transform = 'rotate(' + -view.angle + 'rad)';
-    }
-    orientation();
-    button.onclick = () => {
-        view.angle = view.angle ? 0 : Math.PI / 4;
-        orientation();
-        const url = new URL(location.href);
-        if (view.angle) url.searchParams.delete('orient');
-        else url.searchParams.set('orient', 'north');
-        history.replaceState(null, '', url);
-        try { localStorage.setItem('warmap-orient', view.angle ? 'game' : 'north'); } catch {}
-        if (fitted) fitBounds(null, true);
-        redraw();
-    };
-    return { view, screen, motion, step, fitBounds, focusWorld, zoom };
+    return { view, screen, step, fitBounds, focusWorld, zoom };
 }

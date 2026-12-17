@@ -40,16 +40,15 @@ function brief(route) {
 
 function inspect(state) {
     const { selected: c, map, plan, faction, route } = state;
-    if (c?.landmark) return `<h2>${escape(c.landmark)}</h2><p>Starter Atlas · ${escape(c.area || c.pin.replaceAll('_', ' '))}</p>`;
     if (!c) {
         if (!map.castles.length) return '<h2>Castle data unavailable</h2><p>Refresh after the next league update.</p>';
         return `<h2>${state.visible.size} castles</h2>${[...state.visible].map(c => castleRow(c)).join('')}`;
     }
-    const team = map.atlas.factions[c.faction];
+    const team = map.data.stats.factions[c.faction];
     const flags = [['UnderAttack', 'shield', 'Under attack'], ['Bloodmoon', 'bloodmoon', 'Bloodmoon'], ['Templars', 'templars', 'Templars']];
     const badges = flags.filter(([flag]) => c.flags[flag]).map(([, icon, name]) =>
         `<span><img src="/art/warmap/icon-${icon}.webp" alt="">${name}</span>`).join('');
-    return `<div class="war-banner" style="--banner:url(${team.crest});--team:${team.color}">
+    return `<div class="war-banner" style="--banner:url(/art/warmap/banner-${c.faction.toLowerCase()}.webp);--team:${team.color}">
         <h2>${c.faction} #${c.index}</h2>
         <p>${team.stronghold} · (${c.x}, ${c.y})</p></div>
         <div class="war-badges">${badges}</div>
@@ -76,7 +75,7 @@ function targets(state) {
     if (!faction) return `${mine}${start}<p>Choose your faction to see attackable castles.</p>`;
     return `${mine}${start}
         <p><b>${bonus.count} castles · +${bonus.rarity}% rarity</b>${bonus.count < 100 ? ` · +${bonus.gain}% next` : ''}</p>
-        ${selected && !selected.landmark && selected.faction !== faction && selected !== anchor ? brief(route) : ''}
+        ${selected && selected.faction !== faction && selected !== anchor ? brief(route) : ''}
         <h3>${bonus.count ? 'Attackable frontline targets' : 'Nearest targets to Base Camp'}</h3>
         <details><summary>How targets are ranked</summary>
         <p>100 minus strength percentage, minus 10 × log₁₀(commanders + 1), plus 15 for a siege and 10 for Bloodmoon. Higher ranks first.</p>

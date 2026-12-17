@@ -27,11 +27,10 @@ export function planner(map, faction, account, anchorIndex) {
     const targets = faction ? (allies.length ? [...fronts] : atCamp) : [];
     targets.sort((a, b) => priority(b) - priority(a) || a.index - b.index);
     const targetSet = new Set(targets);
-    const balance = map.atlas.castleBalance;
-    const current = balance[allies.length].rarityBonusBps;
+    const rarityPerCastle = .25;
     const bonus = {
-        count: allies.length, rarity: (current / 100).toFixed(2),
-        gain: (((balance[allies.length + 1]?.rarityBonusBps ?? current) - current) / 100).toFixed(2),
+        count: allies.length, rarity: (allies.length * rarityPerCastle).toFixed(2),
+        gain: (allies.length < map.data.meta.totalSlots ? rarityPerCastle : 0).toFixed(2),
     };
 
     function planAttack(index) {

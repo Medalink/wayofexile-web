@@ -144,13 +144,18 @@
   block-size: 100%;
 }
 
-.war-stage { touch-action: none; cursor: grab; outline-offset: -3px; }
+.war-stage {
+  touch-action: none;
+  cursor: grab;
+  outline-offset: -3px;
+  background: #0b1017 radial-gradient(circle, #2b353e 0.8px, transparent 1px) center / 22px 22px;
+}
 .war-stage:active { cursor: grabbing !important; }
 .war-stage canvas { pointer-events: none; }
 .war-controls { position: absolute; inset: auto 16px 16px auto; gap: 4px; }
 .war-controls button { background: color-mix(in oklab, var(--sd-tone-1) 94%, transparent); min-inline-size: 40px; min-block-size: 40px; }
 #zoom-in, #zoom-out { font-size: 20px; }
-#map-status, .war-compass {
+#map-status {
   position: absolute;
   pointer-events: none;
   color: var(--sd-fg);
@@ -158,15 +163,6 @@
 }
 
 #map-status { inset: auto auto 20px 16px; background: color-mix(in oklab, var(--sd-tone-1) 85%, transparent); padding: 6px 10px; }
-.war-compass { inset: 18px 22px auto auto; text-align: center; }
-.war-compass::after {
-  content: '';
-  display: block;
-  inline-size: 16px;
-  block-size: 27px;
-  background: linear-gradient(90deg, #ddd6be 50%, #84765b 50%);
-  clip-path: polygon(50% 0,100% 100%,50% 72%,0 100%);
-}
 
 #intel {
   display: grid;
@@ -284,11 +280,9 @@
   #timeline { padding: 8px 12px; gap: 4px; }
   #replay-controls { gap: 4px 8px; }
   #frame-score { flex-basis: 100%; }
-  .war-tools #starter, .war-tools #orient { order: 1; flex: 1 1 45%; }
   .war-tools #castle-search { flex: 1 1 100%; }
   #castle-search { inline-size: auto; }
   .war-map { block-size: clamp(330px, 41dvh, 420px); }
   .war-controls { inset: auto 10px 10px auto; }
   #map-status { inset: 12px auto auto 10px; }
-  .war-compass { inset: 12px 14px auto auto; }
 }

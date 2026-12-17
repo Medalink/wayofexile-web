@@ -10,52 +10,37 @@ import { freshness, panels, showTab, standings } from './hud.js';
 const $ = selector => document.querySelector(selector);
 const stage = $('.war-stage');
 
-function segments(state) {
-    const result = state.map.edges.map(({ a, b, kind }) => {
-        const focus = a === state.selected || b === state.selected;
-        const active = state.visible.has(a) || state.visible.has(b);
-        const style = focus ? 3 : { allied: 0, contested: 1, frontierStub: 2 }[kind];
-        const tint = focus ? '#cbf4ff' : kind === 'contested' ? '#ffd3a7' : a.color;
-        return { a, b, style, tint, alpha: active ? [.63,.91,.57,1][style] : .16 };
-    });
-    const points = state.route?.points ?? [];
-    for (let i = 1; i < points.length; i++) {
-        result.push({ a: points[i - 1], b: points[i], style: 4, tint: '#ffdf75', alpha: 1 });
-    }
-    return result;
-}
-
-function renderer(redraw, atlas) {
-    const canvas = $('#terrain');
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
-    if (!gl) return renderer2D(canvas, atlas, redraw);
+function renderer(redraw) {
+    const canvas = $('#territory');
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: true, depth: false });
+    if (!gl) return renderer2D(canvas);
     let draw;
     function fallback() {
         const replacement = canvas.cloneNode();
         canvas.replaceWith(replacement);
-        draw = renderer2D(replacement, atlas, redraw);
+        draw = renderer2D(replacement);
         redraw();
     }
     try {
-        draw = rendererGL(gl, atlas, redraw);
+        draw = rendererGL(gl);
         canvas.addEventListener('webglcontextlost', fallback, { once: true });
     } catch (error) {
-        console.warn('Using Canvas2D for the Atlas', error);
+        console.warn('Using Canvas2D for the War Map', error);
         fallback();
     }
     return (...args) => draw(...args);
 }
 
-function start(atlas, initial) {
+function start(initial) {
     const state = {
-        map: buildMap(atlas, initial), faction: '', account: '', anchorIndex: null, filters: new Set(),
-        starter: true, selected: null, hover: null,
+        map: buildMap(initial), faction: '', account: '', anchorIndex: null, filters: new Set(),
+        selected: null, hover: null,
     };
     let frame, inView = true;
     function redraw() {
         if (!frame && inView) frame = requestAnimationFrame(render);
     }
-    const draw = renderer(redraw, atlas);
+    const draw = renderer(redraw);
     const labels = overlay($('#labels'), redraw);
     const cam = camera(stage, state, redraw, point => select(point, false));
     new IntersectionObserver(([entry]) => {
@@ -76,22 +61,15 @@ function start(atlas, initial) {
                 canvas.height = height;
             }
         }
-        const animated = !cam.motion.matches;
-        draw(state, v, animated ? time / 1000 : 0, cam.screen);
+        draw(state.map, v);
         labels(state, v, cam.screen);
-        const visible = c => {
-            const p = cam.screen(c);
-            return p.x > -45 && p.x < v.w + 45 && p.y > -45 && p.y < v.h + 45;
-        };
-        if (moving || animated && (state.route?.points.some(visible)
-            || state.map.castles.some(c => c.flags.UnderAttack && visible(c)))) redraw();
+        if (moving) redraw();
     }
 
     function update() {
         state.plan = planner(state.map, state.faction, state.account, state.anchorIndex);
         state.route = state.plan.planAttack(state.selected?.index);
         state.visible = new Set(state.map.castles.filter(c => matches(c, $('#castle-search').value, state.filters)));
-        state.segments = segments(state);
         panels(state);
         redraw();
     }
@@ -139,7 +117,7 @@ function start(atlas, initial) {
             const response = await fetch('/api/v1/public/warmap?league=' + slug, { cache: 'no-store' });
             if (!response.ok) throw Error();
             const data = await response.json();
-            load(buildMap(atlas, data), slug !== state.map.data.league.slug);
+            load(buildMap(data), slug !== state.map.data.league.slug);
             const url = new URL(location.href);
             url.searchParams.set('league', slug);
             history.replaceState(null, '', url);
@@ -206,17 +184,7 @@ function start(atlas, initial) {
     };
     $('#refresh').onclick = () => refresh(state.map.data.league.slug);
     $('#collapse').onclick = () => expand($('#intel').hidden);
-    $('#starter').onclick = () => {
-        state.starter = !state.starter;
-        $('#starter').setAttribute('aria-pressed', state.starter);
-        if (!state.starter && state.selected?.landmark) select(null, false);
-        redraw();
-    };
     $('#fit').onclick = () => cam.fitBounds();
-    $('#camp').onclick = () => {
-        if (!state.starter) $('#starter').click();
-        cam.fitBounds(state.map.nodes);
-    };
     $('#zoom-in').onclick = () => cam.zoom(1.5);
     $('#zoom-out').onclick = () => cam.zoom(1 / 1.5);
     setInterval(() => { if (!pending && !state.replaying) freshness(state.map.data); }, 60000);
@@ -224,12 +192,9 @@ function start(atlas, initial) {
 }
 
 try {
-    const response = await fetch('/art/warmap/atlas-core.json');
-    if (!response.ok) throw Error();
-    const atlas = await response.json();
     for (const el of document.querySelectorAll('.war-tools, .war-workspace, #refresh, #replay')) el.hidden = false;
-    start(atlas, JSON.parse($('#warmap-data').textContent));
+    start(JSON.parse($('#warmap-data').textContent));
 } catch (error) {
-    $('#updated').textContent = 'Atlas unavailable. Reload to retry.';
+    $('#updated').textContent = 'War Map unavailable. Reload to retry.';
     console.error(error);
 }

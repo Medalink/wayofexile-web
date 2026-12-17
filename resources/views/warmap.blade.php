@@ -4,7 +4,6 @@
 
 @section('head')
     @vite(['resources/css/warmap.css', 'resources/js/warmap/main.js'])
-    <link rel="preload" href="/art/warmap/atlas-core.json" as="fetch" crossorigin>
 @endsection
 
 @section('content')
@@ -48,24 +47,20 @@
         <button data-filter="siege" aria-pressed="false">Under Attack</button>
         <button data-filter="front" aria-pressed="false">Frontline</button>
         <button data-filter="weak" aria-pressed="false">Weak &lt; 25%</button>
-        <button id="starter" aria-pressed="true">Starter Atlas</button>
-        <button id="orient" aria-label="North-Up orientation" aria-pressed="false">In-Game (-45°)</button>
         <button id="collapse" aria-controls="intel" aria-expanded="true">Hide panel</button>
     </div>
     <div class="war-workspace" hidden>
         <div class="war-map">
             <div class="war-viewport">
-                <div class="war-stage" tabindex="0" role="region" aria-label="Atlas map. Arrow keys pan, plus and minus zoom, zero fits the map, Escape clears selection.">
-                    <canvas id="terrain" aria-hidden="true"></canvas>
+                <div class="war-stage" tabindex="0" role="region" aria-label="War Map. Arrow keys pan, plus and minus zoom, zero fits the map, Escape clears selection.">
+                    <canvas id="territory" aria-hidden="true"></canvas>
                     <canvas id="labels" aria-hidden="true"></canvas>
                 </div>
-                <div class="war-compass" aria-hidden="true">N</div>
                 <output id="map-status"></output>
                 <div class="war-controls">
                     <button id="zoom-in" aria-label="Zoom in">+</button>
                     <button id="zoom-out" aria-label="Zoom out">−</button>
                     <button id="fit">Fit</button>
-                    <button id="camp">Base Camp</button>
                 </div>
             </div>
             <section id="timeline" aria-label="Replay Timeline" hidden>
@@ -104,7 +99,7 @@
             <section id="feed" role="tabpanel" tabindex="0" aria-labelledby="feed-tab" hidden></section>
         </aside>
     </div>
-    <noscript>Enable JavaScript to explore the Atlas and plan attacks.</noscript>
+    <noscript>Enable JavaScript to explore the War Map and plan attacks.</noscript>
 </section>
 <script type="application/json" id="warmap-data">{!! Js::encode($warmap) !!}</script>
 @endsection

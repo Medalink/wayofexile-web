@@ -31,31 +31,44 @@ export function replay(state, load) {
         live = frames = events = null;
     }
 
-    function show(i) {
+    function snapshot(i) {
         const frame = frames[i];
         const { sourceUpdatedAt, castles, counts } = frame;
         const previous = frames[i - 1];
         const recent = events.filter(e => e.occurred_at <= sourceUpdatedAt);
         const flips = previous ? recent.filter(e => e.event_type === 'flipped' && e.occurred_at > previous.sourceUpdatedAt) : [];
-        state.flips = new Set(flips.map(e => e.castle_index));
+        const changed = new Set(flips.map(e => e.castle_index));
         let flipCount = flips.length;
         const factionsBefore = new Map(previous?.castles.map(c => [c.index, c.faction]));
         for (const c of castles) {
-            if (state.flips.has(c.index) || !factionsBefore.has(c.index) || factionsBefore.get(c.index) === c.faction) continue;
-            state.flips.add(c.index);
+            if (changed.has(c.index) || !factionsBefore.has(c.index) || factionsBefore.get(c.index) === c.faction) continue;
+            changed.add(c.index);
             flipCount++;
         }
-        const factions = Object.fromEntries(names.map(name => [name, { castles: counts[name] }]));
+        const factions = Object.fromEntries(names.map(name => {
+            const { color, stronghold } = live.data.stats.factions[name];
+            return [name, { color, stronghold, castles: counts[name] }];
+        }));
         const history = frames.slice(0, i + 1).map(f => ({ at: f.sourceUpdatedAt, counts: f.counts }));
         const hotspots = castles.toSorted((a, b) => b.commanders - a.commanders).slice(0, 10);
-        load(buildMap(live.atlas, {
+        const map = buildMap({
             league: live.data.league, historical: true, castles,
             meta: { ...live.data.meta, sourceUpdatedAt, castleCount: frame.castleCount },
             stats: { factions, hotspots, totalCommanders: frame.totalCommanders,
                 underAttackCount: frame.underAttackCount, topAccounts: frame.topAccounts },
             momentum24h: { history, delta: null },
             events: recent.slice(0, 40),
-        }), false);
+        });
+        return { map, changed, flipCount };
+    }
+
+    function show(i) {
+        const frame = frames[i];
+        const { sourceUpdatedAt, counts } = frame;
+        frame.snapshot ??= snapshot(i);
+        const { map, changed, flipCount } = frame.snapshot;
+        state.flips = changed;
+        load(map, false);
         scrub.value = i;
         $('#frame').textContent = (i + 1) + ' / ' + frames.length;
         $('#frame-time').dateTime = sourceUpdatedAt;
@@ -63,7 +76,7 @@ export function replay(state, load) {
         scrub.setAttribute('aria-valuetext', $('#frame-time').textContent);
         $('#frame-score').replaceChildren(...names.map(name => {
             const score = document.createElement('b');
-            score.style.color = live.atlas.factions[name].colorSoft;
+            score.style.color = live.data.stats.factions[name].color;
             score.textContent = name + ' ' + counts[name];
             return score;
         }));
