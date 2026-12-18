@@ -106,6 +106,7 @@
             </div>
             <section id="inspect" role="tabpanel" tabindex="0" aria-labelledby="inspect-tab"></section>
             <section id="attack" role="tabpanel" tabindex="0" aria-labelledby="attack-tab" hidden>
+                <section id="war-room" aria-label="War Room"></section>
                 <h2>Your faction and start</h2>
                 <div class="war-switch" role="group" aria-label="Your faction">
                     <button data-faction="" aria-pressed="true">None</button>

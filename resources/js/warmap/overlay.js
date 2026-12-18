@@ -176,7 +176,28 @@ export function overlay(canvas) {
             ctx.fillStyle = '#ffe1ae';
             ctx.fillText('Base Camp',p.x-37,p.y);
         }
-        if (state.tactics && !route && !planned && !plan.anchor) tactical(ctx, state, view);
+        if (state.tactics && !route && !planned && !plan.anchor && !state.rooms.hasOrders) tactical(ctx, state, view);
+        const marked = new Set();
+        for (const order of state.rooms.room?.plan.orders ?? []) {
+            const c = state.map.byIndex.get(order.castleIndex);
+            if (order.doneAt || !c || marked.has(c) || c.x !== order.x || c.y !== order.y) continue;
+            if (order.status === 'missing' || order.status === 'moved') continue;
+            marked.add(c);
+            const site = state.sites[c.slot];
+            const x = site.cx - site.r - 5, y = site.cy - site.r;
+            if (x < 7 || x > w - 7 || y < 7 || y > h - (w < 540 ? 116 : 68)) continue;
+            ctx.beginPath();
+            ctx.moveTo(x, y - 6);
+            ctx.lineTo(x + 6, y);
+            ctx.lineTo(x, y + 6);
+            ctx.lineTo(x - 6, y);
+            ctx.closePath();
+            ctx.fillStyle = order.claimedUntil ? '#95e7da' : '#ffd394';
+            ctx.strokeStyle = '#17130d';
+            ctx.lineWidth = 2;
+            ctx.fill();
+            ctx.stroke();
+        }
         if (hover) tooltip(ctx, hover, screen(hover), w, h);
     };
 }

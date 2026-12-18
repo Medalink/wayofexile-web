@@ -1,4 +1,7 @@
 import { buildPlanUrl, parsePlanFragment, stripPlanHash, formatCallout } from './plan-link.js';
+import { sharedEdit } from './plan-panel.js';
+import { roomClient } from './room-client.js';
+import { bindRoom } from './room-panel.js';
 import { maxStops, routePlan, validObjectives } from './routes.js';
 import { eligibility } from './eligibility.js';
 import { copyText, describeCastleLocation } from './finder.js';
@@ -92,7 +95,7 @@ function renderer(cam, redraw) {
             const compact = view.w <= 720;
             if (compact !== narrow) leaders.open = !compact;
             narrow = compact;
-            summary.hidden = !state.tactics || view.zoom > 49 || !!state.summary.legs.length || !!state.plan.anchor || !state.sites.length;
+            summary.hidden = !state.tactics || view.zoom > 49 || !!state.summary.legs.length || !!state.plan.anchor || state.rooms.hasOrders || !state.sites.length;
         }
         if (!state.paused) ambience += (time - (lastTime ?? time)) / 1000;
         else if (!state.frozen) ambience = state.map.time % 600;
@@ -175,6 +178,7 @@ function start(initial) {
     }
 
     function update(rendering = false) {
+        state.rooms.sync();
         if (!rendering || state.faction || state.plan?.castles !== state.map.castles) {
             state.plan = planner(state.map, state.faction, state.account, state.anchorIndex, state.anchorFaction);
         }
@@ -227,6 +231,7 @@ function start(initial) {
         state.map = map;
         state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
         if (reset) {
+            state.rooms.restoreLocal();
             const slug = map.data.league.slug;
             const pin = prefs.anchor(slug);
             const route = prefs.route(slug);
@@ -243,7 +248,7 @@ function start(initial) {
             state.sharedPlan = null;
             state.planNotice = '';
             state.selectedIndex = map.data.stats.hotspots[0]?.index;
-            if (location.hash.startsWith('#plan=')) applySharedPlan(parsePlanFragment(location.hash));
+            if (!state.rooms.active && location.hash.startsWith('#plan=')) applySharedPlan(parsePlanFragment(location.hash));
         }
         state.selected = map.byIndex.get(state.selectedIndex);
         standings(map, state.tactics);
@@ -310,9 +315,32 @@ function start(initial) {
         if (state.objectives.length || clear !== undefined) fitPlan();
     }
     expand(matchMedia('(max-width: 960px)').matches);
+    let pending = false;
+    state.rooms = roomClient(state, update, refresh);
+    state.onReplayChange = () => {
+        state.rooms.sync();
+        panels(state);
+    };
+    bindRoom(state, refresh);
+    function openInvite() {
+        if (!state.rooms.takeInvite(location.hash)) return false;
+        expand(true);
+        showTab('attack');
+        return true;
+    }
+    const invited = openInvite();
     const timeline = replay(state, initial, load, redraw);
+    function focusInvite() {
+        $('#attack').scrollTop = 0;
+        $('#room-name')?.focus();
+    }
+    if (invited) focusInvite();
     window.addEventListener('hashchange', () => {
-        if (!location.hash.startsWith('#plan=')) return;
+        if (openInvite()) {
+            update();
+            return focusInvite();
+        }
+        if (state.rooms.active || !location.hash.startsWith('#plan=')) return;
         applySharedPlan(parsePlanFragment(location.hash));
         update();
         fitPlan();
@@ -324,7 +352,6 @@ function start(initial) {
         timeline.suspend();
         redraw();
     });
-    let pending = false;
     async function refresh(slug) {
         if (pending) return;
         pending = true;
@@ -363,9 +390,18 @@ function start(initial) {
             const text = share === 'link' ? state.shareUrl : formatCallout(state, state.summary, state.map, state.shareUrl);
             return copyText(text, button, $('#plan-fallback'));
         }
-        if (button.matches('[data-add], [data-up], [data-down], [data-remove], [data-clear], [data-strategy]')) {
-            return editRoute(button.dataset);
+        const edit = button.matches('[data-add], [data-up], [data-down], [data-remove], [data-clear], [data-strategy]');
+        if (state.rooms.active && (edit || pin !== undefined || unpin !== undefined)) {
+            if (!state.rooms.writable || !state.rooms.leader) return;
+            state.mode = 'attack';
+            showTab('attack');
+            panels(state);
+            return sharedEdit(state, button.dataset)?.then(() => {
+                if (state.rooms.notice) $('#attack').scrollTop = 0;
+                if (state.rooms.active && !state.replaying) fitPlan();
+            });
         }
+        if (edit) return editRoute(button.dataset);
         if (league) {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;
             event.preventDefault();
@@ -377,7 +413,7 @@ function start(initial) {
             button.setAttribute('aria-pressed', state.filters.has(filter));
             update();
         }
-        if (faction !== undefined) {
+        if (faction !== undefined && !state.rooms.active) {
             state.faction = faction;
             savePlan('faction');
             update();
@@ -422,7 +458,7 @@ function start(initial) {
     });
     $('#my-account').oninput = e => {
         state.account = e.target.value;
-        prefs.save(state);
+        prefs.save({ ...state, faction: state.rooms.localFaction });
         update();
     };
     $('#castle-search').oninput = () => update();

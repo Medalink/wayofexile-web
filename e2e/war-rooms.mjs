@@ -39,6 +39,7 @@ await create({ objectives: [{ ...target, index: '1' }] }, 422);
 await create({ start: 1 }, 422);
 await create({ objectives: Array.from({ length: 9 }, (_, index) => ({ ...target, index })) }, 422);
 const leader = await create();
+assert.ok(Math.abs(Date.parse(leader.room.expiresAt) - Date.now() - 72 * 3600000) < 15000);
 const url = rooms + '/' + leader.room.id;
 const get = (who = leader, status = 200) => request(url, 'GET', status, who?.memberToken);
 const join = (inviteToken, status = 201, displayName = 'Scout') =>

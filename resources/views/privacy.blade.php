@@ -42,6 +42,20 @@
         </p>
     </section>
 
+    <section class="doc-section" aria-labelledby="h-rooms">
+        <h2 id="h-rooms">War Rooms</h2>
+        <p>
+            Joining a War Room is optional. We store your display name (up to 24 characters), the squad’s league and faction,
+            starting castle, route strategy, objectives, castle orders and assignments. Anyone with the invite link can join
+            and see the shared plan and roster. Rooms are separate from desktop install sync and character sharing.
+        </p>
+        <p>
+            The server stores only SHA-256 hashes of invite and member tokens. Your browser keeps your member credentials in
+            this tab’s <code>sessionStorage</code>. The leader can copy the invite until the page reloads or the leader
+            rotates it. Rooms expire 3 days after creation. Daily pruning deletes expired rooms and their members.
+        </p>
+    </section>
+
     <section class="doc-section" aria-labelledby="h-never">
         <h2 id="h-never">Never collected</h2>
         <p>
@@ -50,7 +64,7 @@
     </section>
 
     <section class="doc-section" aria-labelledby="h-api">
-        <h2 id="h-api">Sync API endpoints</h2>
+        <h2 id="h-api">API endpoints</h2>
         <pre class="code">GET    /api/v1/health
 POST   /api/v1/installs
 GET    /api/v1/installs/me
@@ -58,7 +72,13 @@ POST   /api/v1/upload/sync
 POST   /api/v1/installs/link-code
 DELETE /api/v1/installs/me/link
 GET    /api/v1/public/characters
-GET    /api/v1/public/characters/{slug}</pre>
+GET    /api/v1/public/characters/{slug}
+POST   /api/v1/warmap/rooms
+POST   /api/v1/warmap/rooms/{room}/join
+GET    /api/v1/warmap/rooms/{room}
+PATCH  /api/v1/warmap/rooms/{room}
+DELETE /api/v1/warmap/rooms/{room}
+DELETE /api/v1/warmap/rooms/{room}/members/{member}</pre>
     </section>
 </div>
 @endsection

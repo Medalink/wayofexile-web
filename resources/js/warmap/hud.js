@@ -1,4 +1,5 @@
 import { brief, impact, stopAction, targets } from './plan-panel.js';
+import { renderRoom } from './room-panel.js';
 import { colors } from './tactical.js';
 import { eligibility, markLabel } from './eligibility.js';
 import { describeCastleLocation, distanceFrom } from './finder.js';
@@ -222,10 +223,25 @@ function content(panel, html, map) {
 export function panels(state) {
     if (!$('#intel').hidden) {
         if (!$('#inspect').hidden) content($('#inspect'), inspect(state), state.map);
-        if (!$('#attack').hidden) content($('#targets'), targets(state, castleRow), state.map);
+        if (!$('#attack').hidden) {
+            renderRoom(state);
+            content($('#targets'), targets(state, castleRow), state.map);
+        }
+        const locked = state.rooms.active && (!state.rooms.leader || !state.rooms.writable);
+        for (const button of $('#intel').querySelectorAll('[data-add],[data-remove],[data-clear],[data-pin],[data-unpin],[data-up],[data-down],[data-strategy]')) {
+            if (locked && !button.disabled) {
+                button.disabled = true;
+                button.dataset.roomLocked = '';
+            }
+            if (!locked && button.hasAttribute('data-room-locked')) {
+                button.disabled = false;
+                delete button.dataset.roomLocked;
+            }
+        }
         if (!$('#feed').hidden) content($('#feed'), feed(state.map), state.map);
     }
     for (const button of document.querySelectorAll('[data-faction]')) {
+        button.disabled = state.rooms.active;
         const active = String(button.dataset.faction === state.faction);
         if (button.getAttribute('aria-pressed') !== active) button.setAttribute('aria-pressed', active);
     }

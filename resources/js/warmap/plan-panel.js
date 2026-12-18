@@ -8,6 +8,29 @@ const badges = {
     unreachable: 'Unreachable', missing: 'Missing', moved: 'Moved',
 };
 
+export function sharedEdit(state, data) {
+    const { rooms, map, plan, objectives } = state;
+    if (!rooms.writable || !rooms.leader) return;
+    const { add, remove, clear, strategy, pin, unpin, up, down } = data;
+    if (add !== undefined) {
+        const { index, x, y } = map.byIndex.get(Number(add));
+        return rooms.patch({ op: 'add_objective', index, x, y });
+    }
+    if (pin !== undefined || unpin !== undefined) {
+        const start = unpin !== undefined || plan.anchor?.index === Number(pin) ? null : Number(pin);
+        return rooms.patch({ op: 'set_start', start });
+    }
+    if (remove !== undefined) return rooms.patch({ op: 'remove_objective', index: Number(remove) });
+    if (clear !== undefined) return rooms.patch({ op: 'clear_objectives' });
+    if (strategy) return rooms.patch({ op: 'set_strategy', strategy });
+    const indices = [...objectives];
+    const pos = indices.indexOf(Number(up ?? down));
+    const dest = pos + (up !== undefined ? -1 : 1);
+    if (pos < 0 || dest < 0 || dest >= indices.length) return;
+    [indices[pos], indices[dest]] = [indices[dest], indices[pos]];
+    return rooms.patch({ op: 'reorder_objectives', indices });
+}
+
 export function stopAction(state, c) {
     if (!state.faction) return '';
     if (state.objectives.includes(c.index)) return `<button data-remove="${c.index}">In route · Remove</button>`;

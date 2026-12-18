@@ -68,6 +68,7 @@ export function replay(state, initial, load, redraw) {
         fallback.replaceChildren();
         mode = next;
         state.replaying = mode !== 'live';
+        if (state.map) state.onReplayChange();
         state.paused = mode === 'paused';
         state.frozen = false;
         bar.hidden = !state.replaying;
@@ -243,7 +244,7 @@ export function replay(state, initial, load, redraw) {
         const linked = live ? (reset ? NaN : cursor) : linkTime();
         const newest = Date.parse(data.meta.sourceUpdatedAt) / 1000 || 0;
         const paused = mode !== 'live' && Number.isFinite(linked) && linked < newest;
-        const intro = !live && !Number.isFinite(linked) && !location.hash.startsWith('#plan=');
+        const intro = !live && !state.rooms.joining && !Number.isFinite(linked) && !location.hash.startsWith('#plan=');
         const animate = live && !reset && mode === 'live' && last && newest > last;
         const from = last;
         cancel();
@@ -369,7 +370,7 @@ export function replay(state, initial, load, redraw) {
 
     function skip(event) {
         if (event.type === 'keydown' && !['Escape', ' ', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
-        if (mode !== 'intro' || event.target.closest('#replay, #play, #copy-link, #live, #scrub, .war-stage')) return;
+        if (mode !== 'intro' || event.target.closest('#replay, #play, #copy-link, #live, #scrub, .war-stage, :disabled')) return;
         close();
     }
     for (const type of ['pointerdown', 'click', 'keydown']) document.addEventListener(type, skip, true);

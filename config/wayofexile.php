@@ -28,7 +28,7 @@ return [
     'stats_cache_seconds' => max(0, (int) env('WAYOFEXILE_STATS_CACHE_SECONDS', 30)),
     'trusted_proxies' => $trustedProxies,
     'warmap' => [
-        'room_ttl_hours' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_TTL_HOURS', 24)),
+        'room_ttl_hours' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_TTL_HOURS', 72)),
         'room_max_bytes' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_MAX_BYTES', 8192)),
         'api_base_url' => rtrim((string) env('WAYOFEXILE_WARMAP_API_BASE_URL', 'https://web.poecdn.com/api/endgame-castles'), '/'),
         'cache_seconds' => max(0, (int) env('WAYOFEXILE_WARMAP_CACHE_SECONDS', 60)),

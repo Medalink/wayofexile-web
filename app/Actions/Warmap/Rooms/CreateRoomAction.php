@@ -22,7 +22,7 @@ final class CreateRoomAction
         $plan = WarmapRoomPlan::initial($snapshot->latestSnapshotAt, $start, $strategy, $objectives);
         $inviteToken = bin2hex(random_bytes(32));
         $memberToken = bin2hex(random_bytes(32));
-        $expiresAt = now()->utc()->addHours((int) config('wayofexile.warmap.room_ttl_hours', 24));
+        $expiresAt = now()->utc()->addHours((int) config('wayofexile.warmap.room_ttl_hours', 72));
 
         return DB::transaction(static function () use ($league, $faction, $displayName, $plan, $inviteToken, $memberToken, $expiresAt, $snapshot): RoomResult {
             $room = WarmapRoom::query()->create([
