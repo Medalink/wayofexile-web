@@ -3,24 +3,30 @@ import { castleCell } from './cells.js';
 export const names = ['Ezomyte', 'Maraketh', 'Karui'];
 export const origin = { x: 0, y: 0 };
 
+function readPreferences() {
+    try { return JSON.parse(localStorage.getItem('warmap-prefs')) ?? {}; } catch {}
+}
+
 export function preferences() {
-    let saved;
-    try { saved = JSON.parse(localStorage.getItem('warmap-prefs')); } catch {}
-    const anchors = new Map(Object.entries(saved?.anchors ?? {}).filter(([, pin]) =>
-        Number.isInteger(pin?.index) && names.includes(pin.faction)));
+    const saved = readPreferences();
+    let anchors = saved?.anchors ?? {};
     return {
         faction: names.includes(saved?.faction) ? saved.faction : '',
         account: typeof saved?.account === 'string' && saved.account.length <= 80 ? saved.account : '',
-        anchors,
+        anchor(slug) {
+            const pin = (readPreferences()?.anchors ?? anchors)[slug];
+            return Number.isInteger(pin?.index) && names.includes(pin.faction) ? pin : null;
+        },
         save({ account, faction, anchorIndex, map, replaying }) {
+            anchors = { ...(readPreferences()?.anchors ?? anchors) };
             if (!replaying) {
                 const slug = map.data.league.slug;
                 const start = map.byIndex.get(anchorIndex);
-                if (start) anchors.set(slug, { index: start.index, faction: start.faction });
-                else anchors.delete(slug);
+                if (start) anchors[slug] = { index: start.index, faction: start.faction };
+                else delete anchors[slug];
             }
             try {
-                localStorage.setItem('warmap-prefs', JSON.stringify({ account, faction, anchors: Object.fromEntries(anchors) }));
+                localStorage.setItem('warmap-prefs', JSON.stringify({ account, faction, anchors }));
             } catch {}
         },
     };

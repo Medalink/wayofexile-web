@@ -222,7 +222,7 @@ function start(initial) {
         state.map = map;
         state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
         if (!state.replaying) {
-            const pin = prefs.anchors.get(map.data.league.slug);
+            const pin = prefs.anchor(map.data.league.slug);
             state.anchorIndex = pin?.index ?? null;
             if (pin && map.byIndex.get(pin.index)?.faction !== pin.faction) {
                 state.anchorIndex = null;

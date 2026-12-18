@@ -13,11 +13,12 @@ export function planner(map, faction, account, anchorIndex) {
     const allies = map.castles.filter(c => c.faction === faction);
     const pinned = map.byIndex.get(anchorIndex);
     const anchor = eligibility(pinned, faction, map).canPin ? pinned : null;
-    const nearest = allies.length ? null : Math.min(...map.castles.map(c => c.distanceFromOrigin));
-    const targets = faction ? map.castles.filter(c => {
+    const candidates = faction ? map.castles.filter(c => {
         const action = eligibility(c, faction, map);
-        return allies.length ? action.kind === 'attack' : action.canAttack && c.distanceFromOrigin === nearest;
+        return allies.length ? action.kind === 'attack' : action.canAttack;
     }) : [];
+    const nearest = allies.length ? null : Math.min(...candidates.map(c => c.distanceFromOrigin));
+    const targets = allies.length ? candidates : candidates.filter(c => c.distanceFromOrigin === nearest);
     targets.sort((a, b) => priority(b) - priority(a) || a.index - b.index);
     const targetSet = new Set(targets);
     const rarityPerCastle = .25;
