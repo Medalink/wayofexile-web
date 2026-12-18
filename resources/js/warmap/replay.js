@@ -1,3 +1,5 @@
+import { copyText } from './finder.js';
+import { stripPlanHash } from './plan-link.js';
 import { iso, snapshot, stateAt, timeline } from './timeline.js';
 
 const $ = selector => document.querySelector(selector);
@@ -25,7 +27,7 @@ export function replay(state, initial, load, redraw) {
     let urlFailures = 0, speed = 1, previous, lastUrl = -Infinity, lastLabel, dirty = false;
 
     function address() {
-        const link = new URL(location.href);
+        const link = stripPlanHash(location.href);
         link.searchParams.set('league', live.league.slug);
         link.searchParams.delete('t');
         if (mode === 'paused' || mode === 'playing') link.searchParams.set('t', iso(cursor));
@@ -41,7 +43,9 @@ export function replay(state, initial, load, redraw) {
             return;
         }
         const link = address();
-        const href = link.href.replace(/([?&]t=[^&]+)/, stamp => stamp.replaceAll('%3A', ':'));
+        const current = new URL(link);
+        if (mode === 'live') current.hash = location.hash;
+        const href = current.href.replace(/([?&]t=[^&]+)/, stamp => stamp.replaceAll('%3A', ':'));
         if (href !== location.href) {
             lastUrl = performance.now();
             try {
@@ -61,6 +65,7 @@ export function replay(state, initial, load, redraw) {
     function setMode(next) {
         previous = null;
         if (mode === next) return;
+        fallback.replaceChildren();
         mode = next;
         state.replaying = mode !== 'live';
         state.paused = mode === 'paused';
@@ -82,7 +87,7 @@ export function replay(state, initial, load, redraw) {
     function close() {
         cancel();
         setMode('live');
-        state.anchorIndex = liveAnchor;
+        Object.assign(state, liveAnchor);
         cursor = last;
         url(true);
         load(stateAt(latest, last, effectDuration));
@@ -207,7 +212,7 @@ export function replay(state, initial, load, redraw) {
 
     function open(t, intro = false) {
         cancel();
-        liveAnchor = state.anchorIndex;
+        liveAnchor = { anchorIndex: state.anchorIndex, anchorFaction: state.anchorFaction };
         durations.clear();
         rate = 60 * speed;
         setMode(intro ? 'intro' : 'paused');
@@ -235,10 +240,10 @@ export function replay(state, initial, load, redraw) {
     }
 
     function replace(data, reset = false) {
-        const linked = live ? cursor : linkTime();
+        const linked = live ? (reset ? NaN : cursor) : linkTime();
         const newest = Date.parse(data.meta.sourceUpdatedAt) / 1000 || 0;
         const paused = mode !== 'live' && Number.isFinite(linked) && linked < newest;
-        const intro = !live && !Number.isFinite(linked);
+        const intro = !live && !Number.isFinite(linked) && !location.hash.startsWith('#plan=');
         const animate = live && !reset && mode === 'live' && last && newest > last;
         const from = last;
         cancel();
@@ -250,7 +255,7 @@ export function replay(state, initial, load, redraw) {
         latest = snapshot(data);
         last = newest;
         state.reducedMotion = motion.matches;
-        if (mode !== 'live') state.anchorIndex = liveAnchor;
+        if (mode !== 'live') Object.assign(state, liveAnchor);
         setMode('live');
         if (!animate || motion.matches) load(stateAt(latest, last, effectDuration), reset);
         if (paused) return open(linked);
@@ -287,6 +292,7 @@ export function replay(state, initial, load, redraw) {
     }
 
     function seek(t, force) {
+        fallback.replaceChildren();
         state.frozen = false;
         durations.clear();
         rate = 60 * speed;
@@ -353,16 +359,12 @@ export function replay(state, initial, load, redraw) {
         if (mode !== 'live') return close();
         open(last);
     };
-    $('#copy-link').onclick = async event => {
-        const button = event.currentTarget;
+    const fallback = document.createElement('div');
+    fallback.id = 'replay-fallback';
+    controls.append(fallback);
+    $('#copy-link').onclick = event => {
         pause();
-        try {
-            await navigator.clipboard.writeText(address().href.replaceAll('%3A', ':'));
-            button.textContent = 'Copied';
-        } catch {
-            button.textContent = 'Copy failed';
-        }
-        setTimeout(() => button.textContent = 'Copy link', 1600);
+        copyText(address().href.replaceAll('%3A', ':'), event.currentTarget, fallback);
     };
 
     function skip(event) {

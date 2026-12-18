@@ -9,24 +9,30 @@ function readPreferences() {
 
 export function preferences() {
     const saved = readPreferences();
-    let anchors = saved?.anchors ?? {};
+    let latest = saved;
     return {
         faction: names.includes(saved?.faction) ? saved.faction : '',
         account: typeof saved?.account === 'string' && saved.account.length <= 80 ? saved.account : '',
+        route(slug) {
+            return (readPreferences() ?? latest)?.routes?.[slug];
+        },
         anchor(slug) {
-            const pin = (readPreferences()?.anchors ?? anchors)[slug];
+            const pin = (readPreferences() ?? latest)?.anchors?.[slug];
             return Number.isInteger(pin?.index) && names.includes(pin.faction) ? pin : null;
         },
-        save({ account, faction, anchorIndex, map, replaying }) {
-            anchors = { ...(readPreferences()?.anchors ?? anchors) };
-            if (!replaying) {
-                const slug = map.data.league.slug;
-                const start = map.byIndex.get(anchorIndex);
-                if (start) anchors[slug] = { index: start.index, faction: start.faction };
+        save(state, change) {
+            const { account, faction, anchorIndex, anchorFaction, map, objectives, strategy, checks } = state;
+            latest = readPreferences() ?? latest;
+            const anchors = { ...latest?.anchors }, routes = { ...latest?.routes };
+            const slug = map.data.league.slug;
+            if (!state.replaying && (change === 'anchor' || change === 'plan')) {
+                if (anchorIndex != null) anchors[slug] = { index: anchorIndex, faction: anchorFaction };
                 else delete anchors[slug];
             }
+            if (!state.replaying && (change === 'route' || change === 'plan')) routes[slug] = { objectives, strategy, checks };
+            latest = { account, faction, anchors, routes };
             try {
-                localStorage.setItem('warmap-prefs', JSON.stringify({ account, faction, anchors }));
+                localStorage.setItem('warmap-prefs', JSON.stringify(latest));
             } catch {}
         },
     };

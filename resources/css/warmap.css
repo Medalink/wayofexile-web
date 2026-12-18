@@ -215,6 +215,9 @@
 #replay-message { flex: 1; }
 #play { min-width: 70px; }
 #speed { min-width: 56px; }
+#replay-fallback:empty { display: none; }
+#replay-fallback { flex: 1 0 100%; }
+#replay-fallback input { inline-size: 100%; }
 #copy-link { min-width: 98px; }
 #live { margin-left: auto; }
 
@@ -340,8 +343,8 @@
 .war-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 12px; }
 .war-actions button { flex: 1 1 auto; }
 .war-actions button:disabled { cursor: default; color: var(--sd-fg-muted); border-color: var(--hair2); }
-.war-actions [data-plan] { color: var(--accent); border-color: #ba9664; background: #493420; }
-#copy-fallback input { inline-size: 100%; margin-block-start: 8px; }
+.war-actions [data-add] { color: var(--accent); border-color: #ba9664; background: #493420; }
+:is(#copy-fallback, #plan-fallback) input { inline-size: 100%; margin-block-start: 8px; }
 .war-badges { margin-block-end: 14px; font-size: 16px; }
 .war-badges strong { color: var(--accent); }
 .war-badges span { flex-wrap: nowrap; }
@@ -379,6 +382,27 @@
 .war-brief p { margin-block: 5px; }
 .war-brief button { margin-block: 3px; padding: 4px 9px; }
 #attack .war-switch button { padding-inline: 8px; flex-grow: 1; }
+.war-share-actions { display: grid; grid-template-columns: 1fr 1fr; }
+.war-stops, .war-steps { padding: 0; list-style: none; }
+.war-stop {
+  border-inline-start: 3px solid var(--line);
+  background: var(--panel);
+  margin-block: 12px;
+  padding: 12px;
+}
+.war-stop:has([data-status=actionable]) { border-color: var(--accent); }
+.war-stop .war-actions { gap: 4px; }
+.war-stop .war-actions button { padding-inline: 6px; }
+.war-stop details { margin: 8px 0 0; }
+.war-stop summary { color: var(--sd-fg); line-height: 44px; }
+.war-steps button { min-inline-size: 44px; }
+.war-steps li { margin-block: 10px; }
+.war-status, .war-impact, .war-reason { color: var(--accent); font-weight: 600; }
+.war-status { display: inline-block; padding: 4px; font-size: 14px; }
+.war-impact { display: block; margin-block: 6px; }
+.war-target { padding-block-end: 12px; }
+#targets [role=alert] { color: var(--accent); }
+#targets button:disabled { cursor: default; color: var(--sd-fg-muted); }
 #attack label { display: block; margin-block: 14px 4px; }
 #my-account, .war table { inline-size: 100%; }
 .war table { font-size: 14px; text-align: end; }

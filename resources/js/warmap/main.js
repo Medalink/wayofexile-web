@@ -1,3 +1,5 @@
+import { buildPlanUrl, parsePlanFragment, stripPlanHash, formatCallout } from './plan-link.js';
+import { maxStops, routePlan, validObjectives } from './routes.js';
 import { eligibility } from './eligibility.js';
 import { copyText, describeCastleLocation } from './finder.js';
 import { matches, preferences } from './model.js';
@@ -90,7 +92,7 @@ function renderer(cam, redraw) {
             const compact = view.w <= 720;
             if (compact !== narrow) leaders.open = !compact;
             narrow = compact;
-            summary.hidden = !state.tactics || view.zoom > 49 || !!state.route || !!state.plan.anchor || !state.sites.length;
+            summary.hidden = !state.tactics || view.zoom > 49 || !!state.summary.legs.length || !!state.plan.anchor || !state.sites.length;
         }
         if (!state.paused) ambience += (time - (lastTime ?? time)) / 1000;
         else if (!state.frozen) ambience = state.map.time % 600;
@@ -106,6 +108,7 @@ function renderer(cam, redraw) {
 function start(initial) {
     const prefs = preferences();
     const state = {
+        mode: 'attack', objectives: [], strategy: 'easy', checks: {}, anchorFaction: null,
         map: null, faction: prefs.faction, account: prefs.account, anchorIndex: null, filters: new Set(), visible: new Set(),
         selected: null, selectedIndex: null, hover: null, sites: [], plates: [], labels: [], tactics: true,
     };
@@ -173,13 +176,15 @@ function start(initial) {
 
     function update(rendering = false) {
         if (!rendering || state.faction || state.plan?.castles !== state.map.castles) {
-            state.plan = planner(state.map, state.faction, state.account, state.anchorIndex);
-            if (!state.plan.anchor && state.anchorIndex != null) {
-                state.anchorIndex = null;
-                if (!state.replaying) prefs.save(state);
-            }
+            state.plan = planner(state.map, state.faction, state.account, state.anchorIndex, state.anchorFaction);
         }
-        state.route = state.plan.planAttack(state.selected?.index);
+        const preview = eligibility(state.selected, state.faction, state.map).canAttack;
+        const stops = state.objectives.length ? state.objectives : preview ? [state.selected.index] : [];
+        state.summary = routePlan(state.map, state.plan, state.faction ? stops : [], state.strategy, state.checks);
+        state.route = state.summary.nextActionable;
+        const stale = state.summary.legs.some(leg => ['missing', 'moved'].includes(leg.status));
+        state.shareUrl = state.faction && !stale && !state.plan.invalidStartReason && state.objectives.length
+            ? buildPlanUrl(location.href, state.map.data.league.slug, state, state.map) : null;
         const query = $('#castle-search').value;
         state.visible.clear();
         for (const castle of state.map.castles) {
@@ -205,7 +210,7 @@ function start(initial) {
         if (tab === 'inspect') $('#inspect').scrollTop = 0;
         if (!fly || !point) return;
         if (matchMedia('(max-width: 960px)').matches) $('.war-map').scrollIntoView({ block: 'start' });
-        if (state.route) cam.fitBounds(state.route.points);
+        if (!state.objectives.length && state.route) cam.fitBounds(state.route.points);
         else cam.fitBounds([point]);
     }
 
@@ -221,22 +226,100 @@ function start(initial) {
     function load(map, reset = false, rendering = false) {
         state.map = map;
         state.hover = reset ? null : map.byIndex.get(state.hover?.index) ?? null;
-        if (!state.replaying) {
-            const pin = prefs.anchor(map.data.league.slug);
+        if (reset) {
+            const slug = map.data.league.slug;
+            const pin = prefs.anchor(slug);
+            const route = prefs.route(slug);
             state.anchorIndex = pin?.index ?? null;
-            if (pin && map.byIndex.get(pin.index)?.faction !== pin.faction) {
-                state.anchorIndex = null;
-                prefs.save(state);
+            state.anchorFaction = pin?.faction ?? null;
+            state.objectives = validObjectives(route?.objectives) ? route.objectives : [];
+            state.strategy = route?.strategy === 'short' ? 'short' : 'easy';
+            state.checks = {};
+            for (const index of state.objectives) {
+                const check = route?.checks?.[index];
+                if (Number.isInteger(check?.x) && Number.isInteger(check?.y)) state.checks[index] = check;
             }
+            state.mode = 'attack';
+            state.sharedPlan = null;
+            state.planNotice = '';
+            state.selectedIndex = map.data.stats.hotspots[0]?.index;
+            if (location.hash.startsWith('#plan=')) applySharedPlan(parsePlanFragment(location.hash));
         }
-        if (reset) state.selectedIndex = map.data.stats.hotspots[0]?.index;
         state.selected = map.byIndex.get(state.selectedIndex);
         standings(map, state.tactics);
         update(rendering);
-        if (reset) cam.fitBounds(null, true);
+        if (reset) fitPlan(true);
+    }
+
+    function fitPlan(instant = false) {
+        const points = state.objectives.length ? state.summary.legs.flatMap(leg => leg.points) : [];
+        cam.fitBounds(points.length ? points : null, instant);
+    }
+
+    function applySharedPlan(shared) {
+        expand(true);
+        showTab('attack');
+        state.mode = 'attack';
+        if (!shared) {
+            state.planNotice = 'Invalid plan link. Your saved route is unchanged.';
+            return;
+        }
+        state.sharedPlan = shared;
+        Object.assign(state, shared);
+        state.anchorFaction = shared.faction;
+        state.selectedIndex = null;
+        state.selected = null;
+        state.planNotice = shared.snapshotEpoch ? 'Shared plan from ' + new Date(shared.snapshotEpoch * 1000).toLocaleString() : 'Shared plan';
+    }
+
+    function savePlan(change) {
+        if (location.hash.startsWith('#plan=')) history.replaceState(history.state, '', stripPlanHash(location.href));
+        prefs.save(state, state.sharedPlan ? 'plan' : change);
+        state.sharedPlan = null;
+        state.planNotice = '';
+    }
+
+    function editRoute({ add, up, down, remove, clear, strategy }) {
+        const stops = state.objectives;
+        if (add !== undefined) {
+            const c = state.map.byIndex.get(Number(add));
+            if (!eligibility(c, state.faction, state.map).canAttack || stops.includes(c.index) || stops.length >= maxStops) return;
+            stops.push(c.index);
+            state.checks[c.index] = { x: c.x, y: c.y };
+            state.mode = 'attack';
+            showTab('attack');
+        }
+        if (clear !== undefined) {
+            state.objectives = [];
+            state.checks = {};
+        }
+        if (remove !== undefined) {
+            state.objectives = stops.filter(i => i !== Number(remove));
+            delete state.checks[remove];
+        }
+        if (up !== undefined || down !== undefined) {
+            const pos = stops.indexOf(Number(up ?? down));
+            const dest = pos + (up !== undefined ? -1 : 1);
+            if (pos < 0 || dest < 0 || dest >= stops.length) return;
+            [stops[pos], stops[dest]] = [stops[dest], stops[pos]];
+        }
+        if (strategy) state.strategy = strategy;
+        savePlan('route');
+        update();
+        if (add !== undefined) $('#attack').scrollTop = 0;
+        if (state.objectives.length || clear !== undefined) fitPlan();
     }
     expand(matchMedia('(max-width: 960px)').matches);
     const timeline = replay(state, initial, load, redraw);
+    window.addEventListener('hashchange', () => {
+        if (!location.hash.startsWith('#plan=')) return;
+        applySharedPlan(parsePlanFragment(location.hash));
+        update();
+        fitPlan();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.defaultPrevented && state.selected) select(null, false);
+    });
     document.addEventListener('visibilitychange', () => {
         timeline.suspend();
         redraw();
@@ -254,7 +337,9 @@ function start(initial) {
             const response = await fetch('/api/v1/public/warmap?league=' + slug, { cache: 'no-store' });
             if (!response.ok) throw Error();
             const data = await response.json();
-            timeline.replace(data, slug !== state.map.data.league.slug);
+            const changed = slug !== state.map.data.league.slug;
+            if (changed) history.replaceState(history.state, '', stripPlanHash(location.href));
+            timeline.replace(data, changed);
         } catch {
             $('#updated').textContent = 'Update failed. Try again.';
         } finally {
@@ -268,7 +353,19 @@ function start(initial) {
     $('.war').addEventListener('click', event => {
         const button = event.target.closest('button, [data-league]');
         if (!button) return;
-        const { league, filter, faction, owner, pin, castle, copy, plan } = button.dataset;
+        const { league, filter, faction, owner, pin, castle, copy, mode, share, unpin } = button.dataset;
+        if (button.hasAttribute('data-fit-plan')) return fitPlan();
+        if (mode) {
+            state.mode = mode;
+            return panels(state);
+        }
+        if (share && state.shareUrl) {
+            const text = share === 'link' ? state.shareUrl : formatCallout(state, state.summary, state.map, state.shareUrl);
+            return copyText(text, button, $('#plan-fallback'));
+        }
+        if (button.matches('[data-add], [data-up], [data-down], [data-remove], [data-clear], [data-strategy]')) {
+            return editRoute(button.dataset);
+        }
         if (league) {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return;
             event.preventDefault();
@@ -282,14 +379,15 @@ function start(initial) {
         }
         if (faction !== undefined) {
             state.faction = faction;
-            prefs.save(state);
+            savePlan('faction');
             update();
         }
-        if (pin !== undefined) {
+        if (pin !== undefined || unpin !== undefined) {
             const start = state.map.byIndex.get(Number(pin));
-            if (!eligibility(start, state.faction, state.map).canPin) return;
-            state.anchorIndex = state.plan.anchor === start ? null : start.index;
-            if (!state.replaying) prefs.save(state);
+            if (unpin === undefined && !eligibility(start, state.faction, state.map).canPin) return;
+            state.anchorIndex = start && state.plan.anchor !== start ? start.index : null;
+            state.anchorFaction = start?.faction ?? null;
+            savePlan('anchor');
             showTab('attack');
             update();
             $('#attack').scrollTop = 0;
@@ -298,18 +396,13 @@ function start(initial) {
             const location = describeCastleLocation(state.selected, state.map, state.plan);
             return copyText(copy === 'owner' ? location.ownerText : location.directionsText, button, $('#copy-fallback'));
         }
-        if (plan !== undefined && state.selected) {
-            select(state.selected, true, 'attack');
-            $('#attack').scrollTop = 0;
-            return;
-        }
         if (owner) {
             $('#castle-search').value = owner;
             update();
             findCastles();
         }
         if (castle !== undefined) {
-            const tab = button.matches('#targets .war-row') ? 'attack' : 'inspect';
+            const tab = button.matches('.war-target .war-row') ? 'attack' : 'inspect';
             select(state.map.byIndex.get(Number(castle)), true, tab);
             if (tab === 'attack') $('#attack').scrollTop = 0;
         }

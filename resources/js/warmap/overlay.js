@@ -57,18 +57,21 @@ function connections(ctx, state, screen) {
         ctx.stroke();
         ctx.setLineDash(solid);
     }
-    if (route) {
+    for (const leg of state.summary.legs.toReversed()) {
+        if (!leg.hops) continue;
         ctx.beginPath();
-        for (const point of route.points) {
+        ctx.setLineDash(leg.conditional ? routeDash : solid);
+        for (const point of leg.points) {
             const p = screen(point);
             ctx.lineTo(p.x, p.y);
         }
-        ctx.lineWidth = 8;
+        ctx.lineWidth = leg.conditional ? 6 : 9;
         ctx.strokeStyle = '#0b1017';
         ctx.stroke();
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = state.map.data.stats.factions[state.faction].color;
+        ctx.lineWidth = leg.conditional ? 3 : 6;
+        ctx.strokeStyle = leg.conditional ? '#f0c187' : state.map.data.stats.factions[state.faction].color;
         ctx.stroke();
+        if (leg.conditional) continue;
         ctx.setLineDash(routeDash);
         ctx.lineWidth = 2.5;
         ctx.strokeStyle = '#ffefbe';
@@ -113,16 +116,17 @@ export function overlay(canvas) {
         for (const site of state.sites) {
             if (site.cx < -60 || site.cy < -60 || site.cx > w + 60 || site.cy > h + 60) continue;
             marker(ctx, site, state, flat);
-            if (state.route || state.plan.anchor) occupied.push({ x: site.cx, y: site.cy, width: 2 * site.r + 8, height: 2 * site.r + 8 });
+            if (state.summary.legs.length || state.plan.anchor) occupied.push({ x: site.cx, y: site.cy, width: 2 * site.r + 8, height: 2 * site.r + 8 });
         }
         function label(c, text, awayFrom) {
             const p = screen(c);
             const width = ctx.measureText(text).width + 8;
             const offset = (Math.min(35, p.scale * .3) + 23) * (awayFrom?.y > c.y ? 1 : -1);
-            for (let i = 0; i < 8; i++) {
-                const side = i < 2 ? 0 : i % 2 ? 1 : -1;
+            const candidates = [[0, offset], [0, -offset], [-1, 0], [1, 0], [-1, -25], [1, -25], [-1, 25], [1, 25]];
+            if (awayFrom) candidates.push([0, -50], [0, 50], [-1, -46], [1, -46], [-1, 46], [1, 46]);
+            for (const [side, dy] of candidates) {
                 const x = p.x + side * (width / 2 + 12);
-                const y = p.y + (i < 2 ? (i ? -offset : offset) : i < 4 ? 0 : i < 6 ? -25 : 25);
+                const y = p.y + dy;
                 if (x < width / 2 || x > w - width / 2 || y < 12 || y > h - (w < 540 ? 116 : 68)) continue;
                 if (occupied.some(b => Math.abs(b.x - x) * 2 < b.width + width && Math.abs(b.y - y) * 2 < b.height + 22)) continue;
                 occupied.push({ x, y, width, height: 22 });
@@ -130,14 +134,38 @@ export function overlay(canvas) {
                 ctx.fillRect(x - width / 2, y - 11, width, 22);
                 ctx.fillStyle = '#fff1d2';
                 ctx.fillText(text, x - width / 2 + 4, y);
-                break;
+                return true;
             }
+            return false;
         }
         const { route, plan, hover } = state;
+        const planned = state.objectives.length && state.faction;
+        if (planned) {
+            state.summary.legs.forEach(({ target, status }, i) => {
+                if (!target || status === 'moved') return;
+                const site = state.sites[target.slot];
+                const x = site.cx + site.r + 8, y = site.cy - site.r;
+                ctx.beginPath();
+                ctx.arc(x, y, 10, 0, circle);
+                ctx.fillStyle = status === 'actionable' ? '#ffdf93' : '#211811';
+                ctx.fill();
+                ctx.lineWidth = 1.5;
+                ctx.strokeStyle = '#f6c887';
+                ctx.stroke();
+                ctx.fillStyle = status === 'actionable' ? '#211811' : '#fff1d2';
+                ctx.fillText(String(i + 1), x - 4, y);
+                occupied.push({ x, y, width: 22, height: 22 });
+            });
+        }
         if (route) {
-            label(route.points[0], route.launchCastle ? 'Launch #' + route.launchCastle.index : 'Base Camp', route.points[1]);
-            label(route.target, 'Target #' + route.target.index, route.points.at(-2));
-            route.points.slice(1, -1).forEach((c, i) => label(c, 'Hop ' + (i + 1)));
+            const launchShown = label(route.points[0], route.launchCastle ? 'Launch #' + route.launchCastle.index : 'Base Camp', route.points[1]);
+            const nextShown = label(route.target, (planned ? 'Next #' : 'Target #') + route.target.index, route.points.at(-2));
+            const final = state.summary.legs.at(-1);
+            const finalShown = !final.target || final.target === route.target || final.status === 'moved'
+                || label(final.target, 'Final #' + final.index, final.points.at(-2));
+            if (launchShown && nextShown && finalShown) {
+                route.points.slice(1, -1).forEach((c, i) => label(c, 'Hop ' + (i + 1)));
+            }
         }
         if (plan.anchor && plan.anchor !== route?.launchCastle) label(plan.anchor, 'Start #' + plan.anchor.index);
         if (!route) {
@@ -148,7 +176,7 @@ export function overlay(canvas) {
             ctx.fillStyle = '#ffe1ae';
             ctx.fillText('Base Camp',p.x-37,p.y);
         }
-        if (state.tactics && !route && !plan.anchor) tactical(ctx, state, view);
+        if (state.tactics && !route && !planned && !plan.anchor) tactical(ctx, state, view);
         if (hover) tooltip(ctx, hover, screen(hover), w, h);
     };
 }

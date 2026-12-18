@@ -1,3 +1,4 @@
+import { brief, impact, stopAction, targets } from './plan-panel.js';
 import { colors } from './tactical.js';
 import { eligibility, markLabel } from './eligibility.js';
 import { describeCastleLocation, distanceFrom } from './finder.js';
@@ -35,20 +36,6 @@ function events(map, selected) {
         || '<p class="muted">No recent events recorded.</p>';
 }
 
-function brief(route) {
-    if (!route) return '<p>No known route from this start.</p>';
-    const launch = route.launchCastle ? '#' + route.launchCastle.index : 'Base Camp';
-    const chain = route.path.map(i => `<button data-castle="${i}">#${i}</button>`).join(' → ');
-    return `<section class="war-brief">
-        <h3>Attack Brief · ${route.hops} ${route.hops === 1 ? 'hop' : 'hops'}</h3>
-        <p>From ${launch} · ${route.compass} · ${route.distanceBlocks.toFixed(1)} blocks</p>
-        <p>${route.offset}</p>
-        <div>${route.launchCastle ? '' : 'Base Camp → '}${chain}</div>
-        <p>Target at ${strength(route.target)} · ${commanders(route.target)} commanders</p>
-        <p class="muted">From Base Camp (0, 0) · ${route.baseCompass} · ${route.baseDistanceBlocks.toFixed(1)} blocks</p>
-    </section>`;
-}
-
 function searchResults({ visible, map, plan }) {
     if (!map.castles.length) return '<h2>Castle data unavailable</h2><p>Refresh after the next league update.</p>';
     if (!visible.size) return '<h2>No matching castles</h2><p>Check the owner tag, coordinates or filters.</p>';
@@ -63,7 +50,8 @@ function searchResults({ visible, map, plan }) {
         <p>Nearest to ${plan.anchor ? '#' + plan.anchor.index : 'Base Camp'} first</p>${rows.join('')}`;
 }
 
-function finder(c, map, plan, action) {
+function finder(c, state, action) {
+    const { map, plan } = state;
     const location = describeCastleLocation(c, map, plan);
     const active = plan.anchor === c;
     const pinText = active ? 'Clear my start' : 'Pin as start';
@@ -77,7 +65,7 @@ function finder(c, map, plan, action) {
         <div class="war-actions">
             <button data-copy="owner">Copy owner</button>
             <button data-copy="directions">Copy directions</button>
-            ${action.canAttack ? `<button data-plan>${action.label}</button>` : ''}
+            ${stopAction(state, c)}
             <button data-pin="${c.index}" aria-pressed="${active}" ${action.canPin ? '' : 'disabled'}>
                 ${action.canPin ? pinText : 'Friendly castles only'}</button>
         </div>
@@ -100,7 +88,8 @@ function inspect(state) {
     return `<div class="war-banner" style="--banner:url(/art/warmap/banner-${c.faction.toLowerCase()}.webp);--team:${team.color}">
         <h2 data-banner="${c.faction}">${c.faction} #${c.index}</h2>
         <p>${team.stronghold}</p></div>
-        ${finder(c, map, plan, action)}
+        ${finder(c, state, action)}
+        ${impact(plan, c)}
         <div class="war-badges">
             ${!action.canAttack && faction ? `<strong>${action.label}</strong>` : ''}
             ${badges}${action.canMark ? `<span>${markLabel}</span>` : ''}
@@ -109,33 +98,12 @@ function inspect(state) {
         <progress max="100" data-strength="${c.index}" style="--team:${c.color}" aria-label="Castle strength"></progress>
         <p>${tacticalStatus(c)}</p>
         <p class="muted">Captured ${date(c.captured)}</p>
-        ${action.canAttack ? brief(route) : ''}
+        ${action.canAttack && !state.objectives.length ? brief(route) : ''}
+        ${plan.invalidStartReason ? `<p role="alert">${plan.invalidStartReason}</p>` : ''}
         <h3>Adjacent castles</h3>
         ${[...c.neighbors].map(n => castleRow(n, n.faction === c.faction ? 'Allied' : 'Enemy')).join('')}
         ${c.uncapturedNeighbors.map(i => `<p>#${i} · ${eligibility(map.byIndex.get(i), faction, map).label}</p>`).join('')}
         <h3>Recent events</h3>${events(map, c)}`;
-}
-
-function targets(state) {
-    const { plan, faction, route, selected } = state;
-    const { anchor, bonus } = plan;
-    const start = anchor ? `<p>Start <button data-castle="${anchor.index}">#${anchor.index} (${anchor.x}, ${anchor.y})</button> <button data-pin="${anchor.index}">Clear</button></p>`
-        : '<p class="muted">Pin a castle in Inspector to set your start.</p>';
-    const mine = state.account.trim() ? `<h3>Your castles (${plan.mine.size})</h3>${[...plan.mine].map(c =>
-        eligibility(c, faction, state.map).canPin
-            ? `<button data-pin="${c.index}" aria-pressed="${c === anchor}">${c === anchor ? 'Clear' : 'Pin'} #${c.index}</button>`
-            : `<button data-castle="${c.index}">View #${c.index}</button>`).join(' ')}` : '';
-    if (!faction) return `${mine}${start}<p>Choose your faction to see attackable castles.</p>`;
-    const action = eligibility(selected, faction, state.map);
-    return `${mine}${start}
-        <p><b>${bonus.count} castles · +${bonus.rarity}% rarity</b>${bonus.count < 100 ? ` · +${bonus.gain}% next` : ''}</p>
-        ${action.canAttack ? brief(route) : ''}
-        ${action.kind === 'locked' ? `<p>#${selected.index} · ${action.label} · ${action.reason}</p>` : ''}
-        <h3>${bonus.count ? 'Attackable frontline targets' : 'Nearest targets to Base Camp'}</h3>
-        <details><summary>How targets are ranked</summary>
-        <p>100 minus strength percentage, minus 10 × log₁₀(commanders + 1), plus 10 for Bloodmoon. Locked enemies are excluded. Higher ranks first.</p>
-        <p>Routes follow known connections. GGG does not provide your position or individual loot rolls.</p></details>
-        ${plan.targets.map(c => castleRow(c)).join('') || '<p>No attackable castles found.</p>'}`;
 }
 
 function feed(map) {
@@ -209,9 +177,11 @@ function rebuild(panel, html) {
     const selector = key ? '[data-' + key + '="' + CSS.escape(focused.dataset[key]) + '"]'
         : panel.contains(focused) && focused.matches('summary') ? 'summary' : null;
     const index = selector && Array.prototype.indexOf.call(panel.querySelectorAll(selector), focused);
-    const expanded = panel.querySelector('details')?.open;
+    const expanded = new Map([...panel.querySelectorAll('details')].map(el => [el.dataset.leg, el.open]));
     panel.innerHTML = html;
-    if (expanded) panel.querySelector('details')?.setAttribute('open', '');
+    for (const el of panel.querySelectorAll('details')) {
+        if (expanded.has(el.dataset.leg)) el.open = expanded.get(el.dataset.leg);
+    }
     if (selector) panel.querySelectorAll(selector)[index]?.focus({ preventScroll: true });
 }
 
@@ -252,7 +222,7 @@ function content(panel, html, map) {
 export function panels(state) {
     if (!$('#intel').hidden) {
         if (!$('#inspect').hidden) content($('#inspect'), inspect(state), state.map);
-        if (!$('#attack').hidden) content($('#targets'), targets(state), state.map);
+        if (!$('#attack').hidden) content($('#targets'), targets(state, castleRow), state.map);
         if (!$('#feed').hidden) content($('#feed'), feed(state.map), state.map);
     }
     for (const button of document.querySelectorAll('[data-faction]')) {
