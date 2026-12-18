@@ -71,13 +71,10 @@ final class AppServiceProvider extends ServiceProvider
         )->by((string) $request->ip()));
 
         foreach (['read', 'mutate'] as $scope) {
-            RateLimiter::for('room-'.$scope, static function (Request $request) use ($scope): array {
+            RateLimiter::for('room-'.$scope, static function (Request $request) use ($scope): Limit {
                 $member = $request->attributes->get(WarmapRoomMember::class);
 
-                return [
-                    Limit::perMinute((int) config("wayofexile.rates.room_{$scope}_ip_per_minute"))->by('ip:'.$request->ip()),
-                    Limit::perMinute((int) config("wayofexile.rates.room_{$scope}_per_minute"))->by('member:'.$member->id),
-                ];
+                return Limit::perMinute((int) config("wayofexile.rates.room_{$scope}_per_minute"))->by('member:'.$member->id);
             });
         }
 

@@ -261,7 +261,7 @@ export function replay(state, initial, load, redraw) {
         if (!animate || motion.matches) load(stateAt(latest, last, effectDuration), reset);
         if (paused) return open(linked);
         url(true);
-        if (last && !motion.matches && (intro || animate)) {
+        if (last && !motion.matches && (animate || (intro && !state.rooms.active))) {
             open(last, true);
             if (animate) cursor = from;
         }

@@ -16,7 +16,7 @@ final readonly class RoomResult
         public WarmapRoomMember $member,
         public ?string $memberToken = null,
         public ?string $inviteToken = null,
-        public bool $stale = false,
+        public ?string $conflict = null,
         ?WarmapRoomReconciler $snapshot = null,
     ) {
         $snapshot ??= new WarmapRoomReconciler($room->league_slug, $room->faction);

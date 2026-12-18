@@ -186,6 +186,12 @@ function appEnvironment(url, overrides = {}) {
         WAYOFEXILE_RATE_LINK_CODE_PER_HOUR: '3',
         WAYOFEXILE_RATE_LINK_REDEEM_PER_MINUTE: '100000',
         WAYOFEXILE_RATE_PUBLIC_PER_MINUTE: '100000',
+        WAYOFEXILE_RATE_ROOM_CREATE_PER_HOUR: '50',
+        WAYOFEXILE_RATE_ROOM_JOIN_PER_MINUTE: '100',
+        WAYOFEXILE_RATE_ROOM_MUTATE_PER_MINUTE: '200',
+        WAYOFEXILE_RATE_ROOM_MUTATE_IP_PER_MINUTE: '300',
+        WAYOFEXILE_RATE_ROOM_READ_PER_MINUTE: '100',
+        WAYOFEXILE_RATE_ROOM_READ_IP_PER_MINUTE: '200',
         PHP_CLI_SERVER_WORKERS: '4',
         ...overrides,
     };
@@ -271,7 +277,12 @@ async function main() {
         const url = `http://127.0.0.1:${port}`;
         const refusedUrl = `http://127.0.0.1:${refusedPort}`;
         const env = appEnvironment(url);
-        const refusedEnv = appEnvironment(refusedUrl, { WAYOFEXILE_REFUSED_GROUPS: 'deaths' });
+        const refusedEnv = appEnvironment(refusedUrl, {
+            WAYOFEXILE_REFUSED_GROUPS: 'deaths',
+            CACHE_PREFIX: redisPrefix + 'refused_',
+            WAYOFEXILE_RATE_ROOM_READ_IP_PER_MINUTE: '2',
+            WAYOFEXILE_RATE_ROOM_MUTATE_IP_PER_MINUTE: '3',
+        });
 
         await psql(`create database ${database}`);
         await command('php', ['artisan', 'migrate', '--force', '--no-interaction'], { env });
@@ -280,21 +291,21 @@ async function main() {
         await startServe('serve', port, env);
         await startServe('serve-refused', refusedPort, refusedEnv);
 
-        const done = await finished(
-            'node',
-            [path.join('e2e', 'run.mjs'), '--url', url, '--refused-url', refusedUrl, ...extraArgs],
-            {
-                env: {
-                    ...env,
-                    E2E_URL: url,
-                    E2E_REFUSED_URL: refusedUrl,
-                    E2E_SCRATCH_DIR: scratch,
-                    E2E_SHOTS: process.env.E2E_SHOTS ?? path.join(scratchBase, 'wayofexile-web-shots'),
-                },
-                shown: true,
+        const options = {
+            env: {
+                ...env,
+                E2E_URL: url,
+                E2E_REFUSED_URL: refusedUrl,
+                E2E_SCRATCH_DIR: scratch,
+                E2E_SHOTS: process.env.E2E_SHOTS ?? path.join(scratchBase, 'wayofexile-web-shots'),
             },
-        );
-        code = done.status ?? 1;
+            shown: true,
+        };
+        await command('node', ['e2e/run.mjs', '--url', url, '--refused-url', refusedUrl, ...extraArgs], options);
+        for (const suite of ['war-plan', 'war-rooms', 'war-rooms-ui']) {
+            await command('node', [`e2e/${suite}.mjs`, url], options);
+        }
+        code = 0;
     } catch (error) {
         if (!(error instanceof Failed)) {
             throw error;

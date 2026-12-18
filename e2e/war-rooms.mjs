@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const base = new URL(process.argv[2] ?? process.env.E2E_URL);
@@ -12,6 +13,7 @@ async function request(url, method, expected, token, body) {
     const response = await fetch(url, { method, headers, body: JSON.stringify(body) });
     const cache = response.headers.get('cache-control')?.split(/,\s*/);
     assert.ok(cache?.includes('private') && cache.includes('no-store'));
+    if (response.status === 429) assert.ok(Number(response.headers.get('retry-after')) > 0);
     const data = response.status === 204 ? {} : await response.json();
     const statuses = [expected].flat();
     assert.ok(statuses.includes(response.status), [method, body?.op, response.status, data.error, data.message].join(' '));
@@ -41,6 +43,17 @@ await create({ objectives: Array.from({ length: 9 }, (_, index) => ({ ...target,
 const leader = await create();
 assert.ok(Math.abs(Date.parse(leader.room.expiresAt) - Date.now() - 72 * 3600000) < 15000);
 const url = rooms + '/' + leader.room.id;
+if (process.env.E2E_REFUSED_URL) {
+    const limited = new URL(new URL(url).pathname, process.env.E2E_REFUSED_URL);
+    assert.equal(limited.hostname, '127.0.0.1');
+    await request(limited, 'GET', 200, leader.memberToken);
+    await request(limited, 'GET', 401, 'invalid');
+    await request(limited, 'GET', 429);
+    await request(limited, 'PATCH', 401, 'invalid');
+    await request(limited, 'DELETE', 401);
+    await request(limited, 'PATCH', 401);
+    await request(limited, 'DELETE', 429, 'invalid');
+}
 const get = (who = leader, status = 200) => request(url, 'GET', status, who?.memberToken);
 const join = (inviteToken, status = 201, displayName = 'Scout') =>
     request(url + '/join', 'POST', status, null, { inviteToken, displayName });
@@ -134,7 +147,30 @@ await patch(member, 'release_claim', b, 403);
 await patch(member, 'complete_order', b, 403);
 await patch(leader, 'assign_order', { ...b, memberId: null });
 await patch(member, 'claim_order', a);
+if (process.env.E2E_REFUSED_URL) {
+    const { DB_HOST, DB_PORT, DB_USERNAME, DB_DATABASE } = process.env;
+    assert.match(DB_DATABASE, /^wayofexile_e2e_[0-9a-f]{8}$/);
+    const updated = execFileSync('psql', [
+        '-XAtq', '-h', DB_HOST, '-p', DB_PORT, '-U', DB_USERNAME, '-d', DB_DATABASE,
+        '-v', 'ON_ERROR_STOP=1', '-v', 'room=' + leader.room.id,
+    ], {
+        input: `UPDATE warmap_rooms SET plan = jsonb_set(plan, '{orders,0,claimedUntil}', '"2000-01-01T00:00:00Z"')
+                WHERE id = :'room' RETURNING id;`,
+        encoding: 'utf8',
+    });
+    assert.equal(updated.trim(), leader.room.id);
+    for (const op of ['renew_claim', 'release_claim', 'complete_order']) {
+        const expired = await patch(member, op, a, 409);
+        assert.equal(expired.error, 'claim_expired');
+        assert.equal(expired.room.revision, revision);
+        assert.equal(expired.room.plan.orders[0].memberId, null);
+        assert.equal(expired.room.plan.orders[0].claimedUntil, null);
+    }
+    await patch(member, 'claim_order', a);
+}
 await patch(member, 'release_claim', a);
+assert.equal((await patch(member, 'renew_claim', a, 409)).error, 'claim_expired');
+assert.equal((await patch(leader, 'renew_claim', a, 409)).error, 'claim_expired');
 await patch(leader, 'remove_order', b);
 for (let i = 1; i < 24; i++) await patch(leader, 'add_order', { ...attack, action: 'scout' });
 await patch(leader, 'add_order', attack, 422);

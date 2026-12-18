@@ -71,8 +71,8 @@ final class WarmapRoomController
     private function respond(RoomResult $result, int $status = 200): JsonResponse
     {
         $data = ['room' => $result->room, 'member' => $result->member->identity()];
-        if ($result->stale) {
-            return response()->json($data + ['error' => 'stale_revision'], 409);
+        if ($result->conflict !== null) {
+            return response()->json($data + ['error' => $result->conflict], 409);
         }
         if ($result->inviteToken !== null) {
             $data['inviteToken'] = $result->inviteToken;

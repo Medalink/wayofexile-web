@@ -6,6 +6,7 @@ const key = 'warmap-room';
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const secret = /^[a-f0-9]{64}$/;
 const conflict = 'Room updated by another member. Review the latest state and retry.';
+const claimExpired = 'Claim expired. Claim the order again.';
 
 /** @typedef {{roomId:string,memberId:string,memberToken:string,league:string,faction:string}} Session */
 /** @typedef {{index:number,x:number,y:number}} Objective */
@@ -117,11 +118,16 @@ export function roomClient(state, update, refresh) {
     }
 
     async function receive(response, signal) {
-        if ([401, 403, 404, 410].includes(response.status)) {
+        if (response.status === 403) {
+            notice = session ? 'You don’t have permission to do that. Check the latest orders.'
+                : 'Invalid invite. Ask the leader for a new link.';
+            return !!session;
+        }
+        if ([401, 404, 410].includes(response.status)) {
             const message = response.status === 410 ? 'This War Room expired.' : response.status === 404
                 ? 'This War Room has closed.' : 'Your membership ended or the room closed.';
-            if (session) forget(message);
-            else notice = response.status === 403 ? 'Invalid invite. Ask the leader for a new link.' : message;
+            if (session) return forget(message);
+            notice = message;
             return;
         }
         if (response.status === 429 || response.status >= 500) throw Error();
@@ -130,7 +136,7 @@ export function roomClient(state, update, refresh) {
         if (!response.ok && !data.room) {
             notice = {
                 room_full: 'This room is full.', invalid_start: 'Choose a friendly start or clear it.',
-                attack_claimed: 'Another member has claimed this attack.', claim_expired: 'Claim expired. Claim the order again.',
+                attack_claimed: 'Another member has claimed this attack.', claim_expired: claimExpired,
             }[data.error] ?? (response.status === 409 ? conflict : 'Check the display name and plan, then retry.');
             return response.status === 409 && !!session;
         }
@@ -146,7 +152,7 @@ export function roomClient(state, update, refresh) {
             history.replaceState(history.state, '', stripPlanHash(location.href));
         }
         if (data.inviteToken) inviteToken = data.inviteToken;
-        if (response.status === 409) notice = conflict;
+        if (response.status === 409) notice = data.error === 'claim_expired' ? claimExpired : conflict;
         if (eligible() && Date.parse(room.latestSnapshotAt) > (Date.parse(state.map.data.meta.sourceUpdatedAt) || 0)) {
             refresh(room.league);
         }

@@ -136,6 +136,10 @@ final class WarmapRoomPlan
 
         $order = $this->data['orders'][$i];
         $owner = $order['memberId'];
+        if ($order['doneAt'] === null && $owner === null
+            && ($op === Op::RenewClaim || (! $leader && in_array($op, [Op::ReleaseClaim, Op::CompleteOrder], true)))) {
+            throw new RoomException('claim_expired');
+        }
         if (! $leader && $actor !== $owner) {
             if ($op !== Op::ClaimOrder) {
                 throw new RoomException('own_claim_required');
@@ -158,7 +162,7 @@ final class WarmapRoomPlan
 
         $memberId = match ($op) {
             Op::ClaimOrder => $actor,
-            Op::RenewClaim => $owner ?? throw new RoomException('claim_expired'),
+            Op::RenewClaim => $owner,
             Op::AssignOrder => $assignee,
             Op::ReleaseClaim, Op::ReopenOrder => null,
             default => throw new RoomException('invalid_operation'),

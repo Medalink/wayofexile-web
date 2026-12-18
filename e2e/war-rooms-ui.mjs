@@ -11,6 +11,7 @@ const node = selector => `document.querySelector(${JSON.stringify(selector)})`;
 const roomText = node('#war-room') + '.innerText';
 const status = node('#room-status') + '?.textContent';
 const orders = 'document.querySelectorAll("[data-order]").length';
+const roomLoaded = 'performance.getEntriesByType("resource").some(r => r.name.includes("/warmap/rooms/") && r.responseStatus === 200)';
 const stops = 'Array.from(document.querySelectorAll("[data-stop]"), b => b.dataset.stop).join(",")';
 
 async function player() {
@@ -20,8 +21,8 @@ async function player() {
     await tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await tab.send('Browser.setPermission', { permission: { name: 'clipboard-write' }, setting: 'denied', origin: base.origin });
     const read = expression => tab.evaluate(expression);
-    const wait = async expression => {
-        const deadline = Date.now() + 19000;
+    const wait = async (expression, timeout = 19000) => {
+        const deadline = Date.now() + timeout;
         while (!await read(expression)) {
             if (Date.now() > deadline) {
                 console.error(await read(roomText), tab.problems);
@@ -150,6 +151,19 @@ try {
     await delay(1100);
     await friend.room('renew_claim');
     await friend.wait(claimed + ' !== ' + JSON.stringify(before));
+    const membership = await friend.read('sessionStorage.getItem("warmap-room")');
+    assert.ok(membership);
+    await friend.read(`(() => {
+        performance.clearResourceTimings();
+        const button = document.querySelector('[data-room="renew_claim"]');
+        button.dataset.room = 'rotate_invite';
+        button.click();
+        button.dataset.room = 'renew_claim';
+    })()`);
+    await friend.wait(`${roomText}.includes("permission") || !sessionStorage.getItem("warmap-room")`);
+    assert.ok(await friend.read('sessionStorage.getItem("warmap-room")') === membership);
+    await friend.wait(roomLoaded, 5000);
+    assert.ok(friend.tab.problems.some(p => p.startsWith('http 403:')));
     const callout = await friend.copy('callout');
     for (const part of ['Attack #3', 'Mark of Silas', 'Defend #0', 'from camp', '#92']) assert.ok(callout.includes(part), part);
     assert.ok(!callout.includes(secret));
@@ -184,9 +198,14 @@ try {
     await leader.network(false);
     await leader.read(node(control('retry')) + '?.click()');
     await leader.wait(status + ' === "Live"');
+    await leader.tab.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
     await leader.tab.navigate(url);
+    assert.equal(await leader.read('matchMedia("(prefers-reduced-motion: reduce)").matches'), false);
+    assert.equal(await leader.read(node('#replay') + '.ariaPressed'), 'false');
+    await leader.wait(roomLoaded, 5000);
     await leader.plan();
     await leader.wait(status + ' === "Live"');
+    assert.equal(await leader.read('performance.getEntriesByType("resource").some(r => r.name.includes("/warmap/replay"))'), false);
     assert.equal(await leader.read(stops), '92,3');
     assert.equal(await leader.read(node(control('invite'))), null);
     await leader.room('rotate_invite');
