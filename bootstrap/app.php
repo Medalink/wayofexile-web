@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Middleware\AuthenticateInstall;
+use App\Http\Middleware\ProtectWarmapRoomRequests;
+use App\Support\Warmap\Rooms\RoomException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -15,11 +17,24 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(ProtectWarmapRoomRequests::class);
         $middleware->alias([
             'wayofexile.install' => AuthenticateInstall::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontReport(RoomException::class);
+        $exceptions->render(function (RoomException $e) {
+            $status = match ($e->getMessage()) {
+                'unauthorized', 'not_a_member' => 401,
+                'invalid_invite', 'leader_required', 'own_claim_required' => 403,
+                'room_expired' => 410,
+                'room_full', 'already_claimed', 'attack_claimed', 'claim_expired', 'invalid_order_state' => 409,
+                default => 422,
+            };
+
+            return response()->json(['error' => $e->getMessage()], $status);
+        });
         $exceptions->render(function (NotFoundHttpException $e, Request $request) {
             if (! $request->is('api/*')) {
                 return null;

@@ -28,6 +28,8 @@ return [
     'stats_cache_seconds' => max(0, (int) env('WAYOFEXILE_STATS_CACHE_SECONDS', 30)),
     'trusted_proxies' => $trustedProxies,
     'warmap' => [
+        'room_ttl_hours' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_TTL_HOURS', 24)),
+        'room_max_bytes' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_MAX_BYTES', 8192)),
         'api_base_url' => rtrim((string) env('WAYOFEXILE_WARMAP_API_BASE_URL', 'https://web.poecdn.com/api/endgame-castles'), '/'),
         'cache_seconds' => max(0, (int) env('WAYOFEXILE_WARMAP_CACHE_SECONDS', 60)),
         'sync_timeout_seconds' => max(2, (int) env('WAYOFEXILE_WARMAP_SYNC_TIMEOUT_SECONDS', 10)),
@@ -36,6 +38,12 @@ return [
         'retention_event_days' => max(1, (int) env('WAYOFEXILE_WARMAP_RETENTION_EVENT_DAYS', 30)),
     ],
     'rates' => [
+        'room_create_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_CREATE_PER_HOUR', 5)),
+        'room_join_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_JOIN_PER_MINUTE', 10)),
+        'room_read_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_READ_PER_MINUTE', 20)),
+        'room_read_ip_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_READ_IP_PER_MINUTE', 60)),
+        'room_mutate_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_MUTATE_PER_MINUTE', 15)),
+        'room_mutate_ip_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_MUTATE_IP_PER_MINUTE', 45)),
         'register_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_REGISTER_PER_HOUR', 20)),
         'sync_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_SYNC_PER_MINUTE', 30)),
         'link_code_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_LINK_CODE_PER_HOUR', 20)),

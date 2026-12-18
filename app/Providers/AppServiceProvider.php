@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Http\Middleware\AuthenticateInstall;
 use App\Models\Install;
+use App\Models\WarmapRoomMember;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -60,6 +61,25 @@ final class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute($perMinute)->by((string) $request->ip());
         });
+
+        RateLimiter::for('room-create', static fn (Request $request) => Limit::perHour(
+            (int) config('wayofexile.rates.room_create_per_hour')
+        )->by((string) $request->ip()));
+
+        RateLimiter::for('room-join', static fn (Request $request) => Limit::perMinute(
+            (int) config('wayofexile.rates.room_join_per_minute')
+        )->by((string) $request->ip()));
+
+        foreach (['read', 'mutate'] as $scope) {
+            RateLimiter::for('room-'.$scope, static function (Request $request) use ($scope): array {
+                $member = $request->attributes->get(WarmapRoomMember::class);
+
+                return [
+                    Limit::perMinute((int) config("wayofexile.rates.room_{$scope}_ip_per_minute"))->by('ip:'.$request->ip()),
+                    Limit::perMinute((int) config("wayofexile.rates.room_{$scope}_per_minute"))->by('member:'.$member->id),
+                ];
+            });
+        }
 
         RateLimiter::for('wayofexile-public', function (Request $request): Limit {
             $perMinute = (int) config('wayofexile.rates.public_per_minute', 120);

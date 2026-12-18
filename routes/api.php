@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\PublicCharacterController;
 use App\Http\Controllers\Api\PublicWarmapController;
 use App\Http\Controllers\Api\PublicWarmapReplayController;
 use App\Http\Controllers\Api\UploadController;
+use App\Http\Controllers\Api\WarmapRoomController;
+use App\Http\Middleware\AuthenticateWarmapRoomMember;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -24,6 +26,17 @@ Route::prefix('v1')->group(function (): void {
 
         Route::post('/upload/sync', [UploadController::class, 'sync'])
             ->middleware('throttle:wayofexile-sync');
+    });
+
+    Route::prefix('warmap/rooms')->controller(WarmapRoomController::class)->group(function (): void {
+        Route::post('/', 'create')->middleware('throttle:room-create');
+        Route::post('/{room}/join', 'join')->whereUuid('room')->middleware('throttle:room-join');
+        Route::middleware(AuthenticateWarmapRoomMember::class)->group(function (): void {
+            Route::get('/{room}', 'show')->whereUuid('room')->middleware('throttle:room-read');
+            Route::patch('/{room}', 'update')->whereUuid('room')->middleware('throttle:room-mutate');
+            Route::delete('/{room}', 'close')->whereUuid('room')->middleware('throttle:room-mutate');
+            Route::delete('/{room}/members/{member}', 'remove')->whereUuid(['room', 'member'])->middleware('throttle:room-mutate');
+        });
     });
 
     Route::middleware('throttle:wayofexile-public')->group(function (): void {
