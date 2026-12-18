@@ -332,7 +332,19 @@
   background: var(--chrome) .52% 99.25% / 202% 1502.63%;
 }
 .war-banner p { margin: 2px 0 0; color: color-mix(in oklab, white 90%, var(--sd-fg-muted)); }
-.war-badges { margin-block-end: 14px; }
+.war-finder { padding-block-end: 16px; border-block-end: 1px solid var(--hair2); margin-block-end: 16px; font-size: 16px; }
+.war-finder h3 { margin-block: 0 8px; color: var(--accent); }
+.war [role=tabpanel] .war-finder h3::before { display: none; }
+.war-finder p { margin-block: 5px; }
+.war-name { font-weight: 600; }
+.war-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-block-start: 12px; }
+.war-actions button { flex: 1 1 auto; }
+.war-actions button:disabled { cursor: default; color: var(--sd-fg-muted); border-color: var(--hair2); }
+.war-actions [data-plan] { color: var(--accent); border-color: #ba9664; background: #493420; }
+#copy-fallback input { inline-size: 100%; margin-block-start: 8px; }
+.war-badges { margin-block-end: 14px; font-size: 16px; }
+.war-badges strong { color: var(--accent); }
+.war-badges span { flex-wrap: nowrap; }
 .war-badges img { inline-size: 26px; block-size: 26px; object-fit: contain; }
 .war button.war-owner {
   display: inline-block;
@@ -391,6 +403,7 @@
 @media (max-width: 960px) {
   .war :is(button, input, .war-switch a), #leaders button, #leaders summary, .ranks button:first-child { min-block-size: 44px; }
   .ranks button, .war-controls button, .war-header .war-switch a { min-inline-size: 44px; }
+  .war button.war-owner, .war-brief button { min-block-size: 44px; min-inline-size: 44px; }
   .war-stats [data-filter] { flex-wrap: wrap; }
   .war-delta { flex-basis: 100%; }
   .war-map { scroll-margin-block-start: var(--top-h); min-block-size: max(400px, 100dvh - var(--map-top, 310px)); flex: none; }

@@ -1,3 +1,5 @@
+import { canSuggestAttack } from './eligibility.js';
+
 const strongest = (a, b) => b.relative_strength - a.relative_strength || b.commanders - a.commanders || a.index - b.index;
 const weakest = (a, b) => a.relative_strength - b.relative_strength || a.commanders - b.commanders || a.index - b.index;
 const priority = mark => mark.type === 'flip' || mark.type === 'siege' ? 0 : mark.rank || (mark.type === 'weak' ? 4 : 5);
@@ -30,7 +32,7 @@ export function tactics(castles) {
             const arrow = routes[castle.slot];
             let target;
             for (const enemy of castle.neighbors) {
-                if (enemy.team === castle.team || (target && weakest(enemy, target) >= 0)) continue;
+                if (!canSuggestAttack(castle, enemy) || (target && weakest(enemy, target) >= 0)) continue;
                 target = enemy;
             }
             if (!target || strength <= target.relative_strength || targeted[target.slot]) continue;

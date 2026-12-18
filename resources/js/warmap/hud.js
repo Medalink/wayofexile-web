@@ -1,5 +1,7 @@
 import { colors } from './tactical.js';
-import { names } from './model.js';
+import { eligibility, markLabel } from './eligibility.js';
+import { describeCastleLocation, distanceFrom } from './finder.js';
+import { names, origin } from './model.js';
 
 const $ = selector => document.querySelector(selector);
 const escape = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
@@ -47,31 +49,70 @@ function brief(route) {
     </section>`;
 }
 
+function searchResults({ visible, map, plan }) {
+    if (!map.castles.length) return '<h2>Castle data unavailable</h2><p>Refresh after the next league update.</p>';
+    if (!visible.size) return '<h2>No matching castles</h2><p>Check the owner tag, coordinates or filters.</p>';
+    const distance = distanceFrom(plan.anchor ?? origin);
+    const matches = [...visible].sort((a, b) => distance(a) - distance(b) || a.index - b.index);
+    const rows = matches.map(c => {
+        const location = describeCastleLocation(c, map, plan);
+        const landmark = location.fromReference ?? 'From Base Camp · ' + location.fromCamp.offsetText;
+        return castleRow(c, `<span>${escape(c.account)}</span><span>${escape(landmark)}</span>`);
+    });
+    return `<h2>${matches.length} ${matches.length === 1 ? 'castle' : 'castles'}</h2>
+        <p>Nearest to ${plan.anchor ? '#' + plan.anchor.index : 'Base Camp'} first</p>${rows.join('')}`;
+}
+
+function finder(c, map, plan, action) {
+    const location = describeCastleLocation(c, map, plan);
+    const active = plan.anchor === c;
+    const pinText = active ? 'Clear my start' : 'Pin as start';
+    return `<section class="war-finder">
+        <h3>Find in Game</h3>
+        <p class="war-name">${owner(c.account)}'s Castle</p>
+        <p>${c.faction} · #${c.index} · ${location.coords}</p>
+        <p>From Base Camp (0, 0) · ${location.fromCamp.offsetText}</p>
+        ${location.reference ? `<p>${escape(location.fromReference)}</p>` : ''}
+        <p>${location.reminder}</p>
+        <div class="war-actions">
+            <button data-copy="owner">Copy owner</button>
+            <button data-copy="directions">Copy directions</button>
+            ${action.canAttack ? `<button data-plan>${action.label}</button>` : ''}
+            <button data-pin="${c.index}" aria-pressed="${active}" ${action.canPin ? '' : 'disabled'}>
+                ${action.canPin ? pinText : 'Friendly castles only'}</button>
+        </div>
+        <div id="copy-fallback"></div>
+    </section>`;
+}
+
 function inspect(state) {
     const { selected: c, map, plan, faction, route } = state;
-    if (!c) {
-        if (!map.castles.length) return '<h2>Castle data unavailable</h2><p>Refresh after the next league update.</p>';
-        return `<h2>${state.visible.size} castles</h2>${[...state.visible].map(c => castleRow(c)).join('')}`;
-    }
+    if (!c) return searchResults(state);
+    const action = eligibility(c, faction, map);
     const team = map.data.stats.factions[c.faction];
-    const flags = [['UnderAttack', 'shield', 'Under attack'], ['Bloodmoon', 'bloodmoon', 'Bloodmoon'], ['Templars', 'templars', 'Templars']];
+    const flags = [
+        ['UnderAttack', 'shield', action.reason ? 'Siege lock · ' + action.reason : 'Siege lock · Under attack'],
+        ['Bloodmoon', 'bloodmoon', 'Bloodmoon drains garrison power over time.'],
+        ['Templars', 'templars', 'Templars · Observed modifier'],
+    ];
     const badges = flags.filter(([flag]) => c.flags[flag]).map(([, icon, name]) =>
         `<span><img src="/art/warmap/icon-${icon}.webp" alt="">${name}</span>`).join('');
     return `<div class="war-banner" style="--banner:url(/art/warmap/banner-${c.faction.toLowerCase()}.webp);--team:${team.color}">
         <h2 data-banner="${c.faction}">${c.faction} #${c.index}</h2>
-        <p>${team.stronghold} · (${c.x}, ${c.y})</p></div>
-        <div class="war-badges">${badges}</div>
+        <p>${team.stronghold}</p></div>
+        ${finder(c, map, plan, action)}
+        <div class="war-badges">
+            ${!action.canAttack && faction ? `<strong>${action.label}</strong>` : ''}
+            ${badges}${action.canMark ? `<span>${markLabel}</span>` : ''}
+        </div>
         <div class="war-strength"><b>${strength(c)} strength</b><span>${commanders(c)} commanders</span></div>
         <progress max="100" data-strength="${c.index}" style="--team:${c.color}" aria-label="Castle strength"></progress>
         <p>${tacticalStatus(c)}</p>
-        <p>Held by ${owner(c.account)}</p>
         <p class="muted">Captured ${date(c.captured)}</p>
-        <p>${c.distanceFromOrigin.toFixed(1)} blocks from Base Camp</p>
-        <button data-pin="${c.index}" aria-pressed="${plan.anchor === c}">${plan.anchor === c ? 'Clear my start' : 'Pin as my start'}</button>
-        ${faction && faction !== c.faction && plan.anchor !== c ? brief(route) : ''}
+        ${action.canAttack ? brief(route) : ''}
         <h3>Adjacent castles</h3>
         ${[...c.neighbors].map(n => castleRow(n, n.faction === c.faction ? 'Allied' : 'Enemy')).join('')}
-        ${c.uncapturedNeighbors.map(i => `<p>#${i} · Uncaptured</p>`).join('')}
+        ${c.uncapturedNeighbors.map(i => `<p>#${i} · ${eligibility(map.byIndex.get(i), faction, map).label}</p>`).join('')}
         <h3>Recent events</h3>${events(map, c)}`;
 }
 
@@ -81,14 +122,18 @@ function targets(state) {
     const start = anchor ? `<p>Start <button data-castle="${anchor.index}">#${anchor.index} (${anchor.x}, ${anchor.y})</button> <button data-pin="${anchor.index}">Clear</button></p>`
         : '<p class="muted">Pin a castle in Inspector to set your start.</p>';
     const mine = state.account.trim() ? `<h3>Your castles (${plan.mine.size})</h3>${[...plan.mine].map(c =>
-        `<button data-pin="${c.index}" aria-pressed="${c === anchor}">Pin #${c.index}</button>`).join(' ')}` : '';
+        eligibility(c, faction, state.map).canPin
+            ? `<button data-pin="${c.index}" aria-pressed="${c === anchor}">${c === anchor ? 'Clear' : 'Pin'} #${c.index}</button>`
+            : `<button data-castle="${c.index}">View #${c.index}</button>`).join(' ')}` : '';
     if (!faction) return `${mine}${start}<p>Choose your faction to see attackable castles.</p>`;
+    const action = eligibility(selected, faction, state.map);
     return `${mine}${start}
         <p><b>${bonus.count} castles · +${bonus.rarity}% rarity</b>${bonus.count < 100 ? ` · +${bonus.gain}% next` : ''}</p>
-        ${selected && selected.faction !== faction && selected !== anchor ? brief(route) : ''}
+        ${action.canAttack ? brief(route) : ''}
+        ${action.kind === 'locked' ? `<p>#${selected.index} · ${action.label} · ${action.reason}</p>` : ''}
         <h3>${bonus.count ? 'Attackable frontline targets' : 'Nearest targets to Base Camp'}</h3>
         <details><summary>How targets are ranked</summary>
-        <p>100 minus strength percentage, minus 10 × log₁₀(commanders + 1), plus 15 for a siege and 10 for Bloodmoon. Higher ranks first.</p>
+        <p>100 minus strength percentage, minus 10 × log₁₀(commanders + 1), plus 10 for Bloodmoon. Locked enemies are excluded. Higher ranks first.</p>
         <p>Routes follow known connections. GGG does not provide your position or individual loot rolls.</p></details>
         ${plan.targets.map(c => castleRow(c)).join('') || '<p>No attackable castles found.</p>'}`;
 }
@@ -110,8 +155,9 @@ function feed(map) {
 
 export function freshness({ meta }) {
     const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(meta.sourceUpdatedAt)) / 60000));
+    const delayed = meta.stale || Date.now() - Date.parse(meta.fetchedAt) > 15 * 60000;
     $('#updated').textContent = meta.sourceUpdatedAt
-        ? `${meta.stale ? 'Delayed · ' : ''}Updated ${minutes}m ago` : 'Awaiting castle data';
+        ? `${delayed ? 'Delayed · ' : ''}Updated ${minutes}m ago` : 'Awaiting castle data';
 }
 
 const rankName = (c, rank) => `${c.faction} castle #${c.index}, strength rank ${rank}, ${escape(c.account)}`;

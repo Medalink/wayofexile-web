@@ -736,7 +736,12 @@ async function run() {
                 await new Promise(requestAnimationFrame);
             }
             const bonus = document.querySelector('#targets').innerText.includes('rarity');
+            if (JSON.parse(localStorage.getItem('warmap-prefs'))?.faction !== 'Ezomyte') throw Error('Faction not saved');
+            document.querySelector('[data-faction=""]').click();
             document.querySelector('#inspect-tab').click();
+            if (!document.querySelector('#inspect [data-pin]:enabled') ||
+                !document.querySelector('.war-finder [data-copy=owner]') ||
+                !document.querySelector('.war-finder [data-copy=directions]')) throw Error('Missing neutral castle actions');
             return {
                 labels, bonus, replay, minText, overflow,
                 rendered: canvases.filter(c => c.width >= stage.clientWidth && c.height >= stage.clientHeight && c.offsetWidth > 0).length,

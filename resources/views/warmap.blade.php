@@ -61,7 +61,7 @@
                     <div class="war-key">
                         <span>Strength rank · 1+ commander</span>
                         <span>▼ &nbsp; Weak &lt; 25%</span>
-                        <span>1+ commander, ≥75% strength ➜ Weakest enemy</span>
+                        <span>1+ commander, ≥75% strength ➜ Weakest unlocked enemy</span>
                         <span>Flipped &lt; 1 hour</span>
                     </div>
                 </div>
@@ -106,14 +106,14 @@
             </div>
             <section id="inspect" role="tabpanel" tabindex="0" aria-labelledby="inspect-tab"></section>
             <section id="attack" role="tabpanel" tabindex="0" aria-labelledby="attack-tab" hidden>
-                <h2>Faction Anchor</h2>
+                <h2>Your faction and start</h2>
                 <div class="war-switch" role="group" aria-label="Your faction">
                     <button data-faction="" aria-pressed="true">None</button>
                     @foreach($warmap->stats['factions'] as $name => $standing)
                         <button style="--team: {{ $standing['color'] }}" data-faction="{{ $name }}" aria-pressed="false">{{ $name }}</button>
                     @endforeach
                 </div>
-                <label for="my-account">Your account tag</label>
+                <label for="my-account">Your full account tag</label>
                 <input id="my-account" placeholder="Name#1234" autocomplete="off" maxlength="80">
                 <div id="targets"></div>
             </section>
