@@ -58,7 +58,7 @@ final class GetWarmapAction
 
     private function autoSync(WarmapLeague $league): void
     {
-        Cache::lock("warmap:autosync:{$league->value}", 15)->get(function () use ($league): void {
+        Cache::lock("warmap:autosync:{$league->value}", 30)->get(function () use ($league): void {
             $backoff = "warmap:autosync:backoff:{$league->value}";
             if (Cache::has($backoff) || WarmapSnapshot::forLeague($league)->exists()) {
                 return;
