@@ -4,6 +4,21 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title', 'Way of Exile')</title>
+    @php
+        $metaTitle = trim($__env->yieldContent('title', e('Way of Exile')));
+        $metaDescription = trim($__env->yieldContent('description', e('Way of Exile companion website and opt-in sync API for Path of Exile 2.')));
+        $canonicalUrl = trim($__env->yieldContent('canonical', e(url()->current())));
+    @endphp
+    <meta name="description" content="{!! $metaDescription !!}">
+    <link rel="canonical" href="{!! $canonicalUrl !!}">
+    <meta property="og:site_name" content="Way of Exile">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="{!! $metaTitle !!}">
+    <meta property="og:description" content="{!! $metaDescription !!}">
+    <meta property="og:url" content="{!! $canonicalUrl !!}">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="{!! $metaTitle !!}">
+    <meta name="twitter:description" content="{!! $metaDescription !!}">
     <link rel="stylesheet" href="/vendor/signal/signal.css">
     @vite(['resources/css/app.css'])
     @yield('head')

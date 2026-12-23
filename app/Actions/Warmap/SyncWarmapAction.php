@@ -18,6 +18,7 @@ final class SyncWarmapAction
     {
         $url = config('wayofexile.warmap.api_base_url').'/'.rawurlencode($league->apiName());
         $data = Http::timeout(config('wayofexile.warmap.sync_timeout_seconds'))
+            ->withUserAgent((string) config('wayofexile.user_agent'))
             ->retry(2, 1000, static function (?Throwable $exception) use ($league): bool {
                 if (! $exception instanceof ConnectionException) {
                     return false;

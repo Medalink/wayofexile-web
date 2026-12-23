@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Guilds - Way of Exile')
+@section('description', 'Shared Path of Exile 2 guild rosters built from linked Way of Exile desktop installs.')
+@section('canonical', route('guilds.index'))
 
 @section('content')
 <div class="wrap page">

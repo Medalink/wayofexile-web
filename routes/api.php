@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\InstallController;
 use App\Http\Controllers\Api\PublicCharacterController;
 use App\Http\Controllers\Api\PublicGuildController;
+use App\Http\Controllers\Api\PublicPricesController;
 use App\Http\Controllers\Api\PublicWarmapController;
 use App\Http\Controllers\Api\PublicWarmapReplayController;
 use App\Http\Controllers\Api\UploadController;
@@ -25,6 +26,11 @@ Route::prefix('v1')->group(function (): void {
             ->middleware('throttle:wayofexile-link-code');
 
         Route::delete('/installs/me/link', [InstallController::class, 'unlink']);
+
+        Route::delete('/installs/me/characters/{slug}', [InstallController::class, 'deleteCharacter'])
+            ->where('slug', '[a-z0-9-]+');
+
+        Route::delete('/installs/me', [InstallController::class, 'destroy']);
 
         Route::post('/upload/sync', [UploadController::class, 'sync'])
             ->middleware('throttle:wayofexile-sync');
@@ -65,6 +71,8 @@ Route::prefix('v1')->group(function (): void {
             ->where('slug', '[a-z0-9-]+');
         Route::get('/public/guilds', [PublicGuildController::class, 'index']);
         Route::get('/public/guilds/{slug}', [PublicGuildController::class, 'show'])
+            ->where('slug', '[a-z0-9-]+');
+        Route::get('/public/prices/{slug}', PublicPricesController::class)
             ->where('slug', '[a-z0-9-]+');
     });
 });

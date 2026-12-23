@@ -40,6 +40,9 @@
         <p>
             Whenever sync is enabled, the character name, class, level, and game patch are stored as the character header. Current area name and ID are stored only when the <code>areas</code> group is enabled. Turning a group off clears its stored fields across all characters of that install on the next sync (the desktop app requires at least one enabled group to send a sync; sending an empty group list to the API clears all group fields). Unlinking removes the self-reported display label from the install while keeping previously synced characters.
         </p>
+        <p>
+            You can remove a single character with <code>DELETE /api/v1/installs/me/characters/{slug}</code>, or remove your entire install—including characters, guild memberships, link codes, and sync logs—with <code>DELETE /api/v1/installs/me</code>. If you own a guild with other members, ownership transfers to the next officer or longest-standing member so their data stays intact. Guilds with no remaining members are deleted. If the desktop app is still syncing, the next upload recreates a deleted character and a deleted install registers again. Turn off sharing for that character or turn off sync in the app, then delete.
+        </p>
     </section>
 
     <section class="doc-section" aria-labelledby="h-guilds">
@@ -78,6 +81,8 @@ GET    /api/v1/installs/me
 POST   /api/v1/upload/sync
 POST   /api/v1/installs/link-code
 DELETE /api/v1/installs/me/link
+DELETE /api/v1/installs/me/characters/{slug}
+DELETE /api/v1/installs/me
 GET    /api/v1/public/characters
 GET    /api/v1/public/characters/{slug}
 GET    /api/v1/guilds

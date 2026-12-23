@@ -92,8 +92,11 @@ final class Guild extends Model
             foreach ($sorted as $character) {
                 $character->setRelation('install', $member->install);
                 $summary = $character->toPublicSummary();
-                $characters[] = $summary;
+                $characters[] = $summary + [
+                    'accountNameVerified' => false,
+                ];
                 $roster[] = $summary + [
+                    'accountNameVerified' => false,
                     'memberId' => $member->id,
                     'memberRole' => $member->role,
                 ];
@@ -102,6 +105,7 @@ final class Guild extends Model
                 'id' => $member->id,
                 'role' => $member->role,
                 'accountName' => $member->install->account_name,
+                'accountNameVerified' => false,
                 'joinedAt' => $member->joined_at->toIso8601String(),
                 'characters' => $characters,
             ];

@@ -20,9 +20,11 @@ $trustedProxies = match ($rawProxies) {
 
 $rawMaxSyncBytes = (int) env('WAYOFEXILE_MAX_SYNC_BYTES', 524288);
 $maxSyncBytes = $rawMaxSyncBytes === 262144 ? 524288 : max(16384, $rawMaxSyncBytes);
+$releaseVersion = (string) env('WAYOFEXILE_RELEASE_VERSION', '0.1.0');
 
 return [
-    'release_version' => (string) env('WAYOFEXILE_RELEASE_VERSION', '0.1.0'),
+    'release_version' => $releaseVersion,
+    'user_agent' => "WayOfExile/{$releaseVersion} (contact: https://wayofexile.com)",
     'download_url' => (string) env('WAYOFEXILE_DOWNLOAD_URL', 'https://github.com/Medalink/wayofexile-app/releases/latest'),
     'link_code_ttl_minutes' => max(1, (int) env('WAYOFEXILE_LINK_CODE_TTL_MINUTES', 15)),
     'refused_groups' => $refused,
@@ -37,6 +39,16 @@ return [
         'cache_seconds' => max(0, (int) env('WAYOFEXILE_WARMAP_CACHE_SECONDS', 60)),
         'sync_timeout_seconds' => max(2, (int) env('WAYOFEXILE_WARMAP_SYNC_TIMEOUT_SECONDS', 10)),
         'auto_sync' => filter_var(env('WAYOFEXILE_WARMAP_AUTO_SYNC', true), FILTER_VALIDATE_BOOL),
+    ],
+    'prices' => [
+        'api_base_url' => rtrim((string) env('WAYOFEXILE_PRICES_API_BASE_URL', 'https://web.poecdn.com/api/currency-exchange/poe2'), '/'),
+        'timeout_seconds' => max(2, (int) env('WAYOFEXILE_PRICES_TIMEOUT_SECONDS', 20)),
+        'retention_days' => max(1, (int) env('WAYOFEXILE_PRICES_RETENTION_DAYS', 7)),
+        'max_hours_per_run' => max(1, (int) env('WAYOFEXILE_PRICES_MAX_HOURS_PER_RUN', 6)),
+        'cache_seconds' => max(0, (int) env('WAYOFEXILE_PRICES_CACHE_SECONDS', 300)),
+        'thin_min_units' => max(1, (int) env('WAYOFEXILE_PRICES_THIN_MIN_UNITS', 5)),
+        'thin_min_ex_volume' => max(1, (int) env('WAYOFEXILE_PRICES_THIN_MIN_EX_VOLUME', 100)),
+        'auto_sync' => filter_var(env('WAYOFEXILE_PRICES_AUTO_SYNC', true), FILTER_VALIDATE_BOOL),
     ],
     'rates' => [
         'room_create_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_CREATE_PER_HOUR', 5)),

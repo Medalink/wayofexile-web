@@ -6,6 +6,7 @@ use App\Models\Guild;
 use App\Models\GuildMember;
 use App\Models\Install;
 use App\Support\Guild\GuildException;
+use App\Support\Guild\GuildOwnership;
 use Illuminate\Support\Facades\DB;
 
 final class LeaveGuildAction
@@ -34,22 +35,14 @@ final class LeaveGuildAction
             $wasOwner = $actor->isOwner();
             $actor->delete();
 
-            $remaining = GuildMember::query()
-                ->where('guild_id', $guild->id)
-                ->orderByRaw("case role when 'officer' then 0 else 1 end")
-                ->orderBy('joined_at')
-                ->orderBy('id')
-                ->first();
-
-            if (! $remaining instanceof GuildMember) {
-                $guild->delete();
+            if ($wasOwner) {
+                GuildOwnership::transferOrDelete($guild);
 
                 return;
             }
 
-            if ($wasOwner) {
-                $remaining->forceFill(['role' => GuildMember::ROLE_OWNER])->save();
-                $guild->forceFill(['owner_install_id' => $remaining->install_id])->save();
+            if (! GuildMember::query()->where('guild_id', $guild->id)->exists()) {
+                $guild->delete();
             }
         });
     }

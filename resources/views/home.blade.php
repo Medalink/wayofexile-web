@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'Way of Exile: Path of Exile 2 companion and sync database')
+@section('description', 'Path of Exile 2 companion and overlay with opt-in character tracking, campaign bonuses, Waystone map runs and War Map.')
+@section('canonical', route('home'))
 
 @php
     use App\Support\ZoneArt;

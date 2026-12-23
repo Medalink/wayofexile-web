@@ -1,6 +1,8 @@
 @extends('layouts.app')
 
 @section('title', 'War Map · Conquerors of Wraeclast · Way of Exile')
+@section('description', 'Conquerors of Wraeclast War Map for '.$warmap->league['label'].': castle holdings, active sieges, and replay timeline.')
+@section('canonical', route('warmap', ['league' => $warmap->league['slug']]))
 
 @section('head')
     @vite(['resources/css/warmap.css', 'resources/js/warmap/main.js'])

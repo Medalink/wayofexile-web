@@ -9,7 +9,16 @@
     $pins = $profile->level !== null ? [new PathPin($character->name, $url, $profile->level, $profile->color)] : [];
     $earned = $character->earnedBonusesCount();
     $missed = $character->missedBonusesCount();
+    $summaryParts = array_filter([
+        $profile->level !== null ? 'Level '.$profile->level : null,
+        $character->class_name,
+        $profile->sharesAreas && $profile->areaName ? 'in '.$profile->areaName : null,
+    ]);
+    $characterDescription = $character->name.($summaryParts !== [] ? ': '.implode(' ', $summaryParts) : '').' on Way of Exile.';
 @endphp
+
+@section('description', $characterDescription)
+@section('canonical', $url)
 
 @section('content')
 <section class="cx-stage art" style="--cls: {{ $profile->color }}; background-image: url({{ $profile->artUrl }})" aria-labelledby="ch-name">

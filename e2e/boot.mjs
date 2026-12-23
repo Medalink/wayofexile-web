@@ -305,7 +305,7 @@ async function main() {
             shown: true,
         };
         await command('node', ['e2e/run.mjs', '--url', url, '--refused-url', refusedUrl, ...extraArgs], options);
-        for (const suite of ['war-plan', 'war-rooms', 'war-rooms-ui', 'guilds-and-gear', 'warmap-history']) {
+        for (const suite of ['war-plan', 'war-rooms', 'war-rooms-ui', 'guilds-and-gear', 'warmap-history', 'prices-delete-meta']) {
             await command('node', [`e2e/${suite}.mjs`, url], options);
         }
         code = 0;

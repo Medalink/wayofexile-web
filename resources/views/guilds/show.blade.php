@@ -8,7 +8,14 @@
 
     $roster = $detail['roster'] ?? [];
     $members = $detail['members'] ?? [];
+    $guildStats = $detail['memberCount'].' '.Str::plural('member', $detail['memberCount'])
+        .', '.$detail['characterCount'].' '.Str::plural('character', $detail['characterCount'])
+        .($detail['topLevel'] !== null ? ', top level '.$detail['topLevel'] : '');
+    $guildDescription = ($guild->tag ? '['.$guild->tag.'] ' : '').$guild->name.': '.$guildStats.'.';
 @endphp
+
+@section('description', $guildDescription)
+@section('canonical', route('guilds.show', $guild->slug))
 
 @section('content')
 <div class="wrap page">
@@ -69,7 +76,7 @@
                                     $resParts[] = isset($entry[$resKey]) && is_numeric($entry[$resKey]) ? ((int) round((float) $entry[$resKey])).'%' : '--';
                                 }
                             }
-                            $memberLabel = is_string($entry['accountName'] ?? null) && $entry['accountName'] !== '' ? $entry['accountName'] : 'Unlinked';
+                            $memberAccount = is_string($entry['accountName'] ?? null) && $entry['accountName'] !== '' ? $entry['accountName'] : null;
                         @endphp
                         <tr style="--cls: {{ Format::classColor($className) }}">
                             <td>
@@ -92,7 +99,11 @@
                             <td class="num">{{ isset($entry['mapsCompleted']) ? number_format((int) $entry['mapsCompleted']) : '--' }}</td>
                             <td class="num">{{ isset($entry['deaths']) ? number_format((int) $entry['deaths']) : '--' }}</td>
                             <td>
-                                <span>{{ $memberLabel }}</span>
+                                @if($memberAccount !== null)
+                                    <span title="Self-reported display label">{{ $memberAccount }} (unverified)</span>
+                                @else
+                                    <span>Unlinked</span>
+                                @endif
                                 <span class="chip">{{ $entry['memberRole'] }}</span>
                             </td>
                         </tr>
@@ -108,7 +119,12 @@
         <ul class="guild-members">
             @foreach($members as $member)
                 <li class="guild-member">
-                    <b>{{ $member['accountName'] ?: 'Unlinked install' }}</b>
+                    @if(is_string($member['accountName'] ?? null) && $member['accountName'] !== '')
+                        <b title="Self-reported display label">{{ $member['accountName'] }}</b>
+                        <span class="muted">(unverified)</span>
+                    @else
+                        <b>Unlinked install</b>
+                    @endif
                     <span class="chip" @if($member['role'] === 'owner') data-tone="accent" @endif>{{ $member['role'] }}</span>
                     <span class="num muted">{{ count($member['characters']) }} {{ Str::plural('character', count($member['characters'])) }}</span>
                 </li>

@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Install\DeleteCharacterAction;
+use App\Actions\Install\DeleteInstallAction;
 use App\Actions\Install\IssueLinkCodeAction;
 use App\Actions\Install\RegisterInstallAction;
 use App\Actions\Install\UnlinkInstallAction;
@@ -50,6 +52,28 @@ final class InstallController
     }
 
     public function unlink(Request $request, UnlinkInstallAction $action): Response
+    {
+        $install = $this->installFrom($request);
+        $action->handle($install);
+
+        return response()->noContent();
+    }
+
+    public function deleteCharacter(Request $request, string $slug, DeleteCharacterAction $action): JsonResponse|Response
+    {
+        $install = $this->installFrom($request);
+        $deleted = $action->handle($install, $slug);
+        if (! $deleted) {
+            return response()->json([
+                'error' => 'not_found',
+                'message' => 'Character not found.',
+            ], 404);
+        }
+
+        return response()->noContent();
+    }
+
+    public function destroy(Request $request, DeleteInstallAction $action): Response
     {
         $install = $this->installFrom($request);
         $action->handle($install);
