@@ -439,7 +439,7 @@ async function run() {
         assert.equal(missing.json.error, 'not_found');
     });
 
-    await check('validation refuses bad schemaVersion, unknown group, scalar row, and >256KB body with 422/413 JSON', async () => {
+    await check('validation refuses bad schemaVersion, unknown group, scalar row, and >512KB body with 422/413 JSON', async () => {
         const badSchema = await apiReq(base, '/api/v1/upload/sync', {
             method: 'POST',
             headers: authHeaders(),
@@ -466,7 +466,7 @@ async function run() {
         const oversized = JSON.stringify({
             ...samplePayload(['areas']),
             areas: {
-                visitedAreas: ['A'.repeat(270000)],
+                visitedAreas: ['A'.repeat(530000)],
                 mapRuns: [],
                 mapsCompleted: 0,
                 mapAvgSecs: null,

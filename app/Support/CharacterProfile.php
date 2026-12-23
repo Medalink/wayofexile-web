@@ -6,6 +6,8 @@ use App\Enums\UploadGroup;
 use App\Models\Character;
 
 /**
+ * @phpstan-import-type GearView from GearSnapshotView
+ *
  * @phpstan-type Tile array{state: string, reward: string, where: string, boss: string}
  * @phpstan-type BonusAct array{name: string, art: string, earned: int, total: int, tiles: list<Tile>}
  * @phpstan-type Run array{tier: string, name: string, level: int, duration: string, share: float, portals: int, deaths: int, active: bool}
@@ -20,6 +22,7 @@ final readonly class CharacterProfile
      * @param  list<Run>  $runs
      * @param  list<Split>  $splits
      * @param  ?Build  $build
+     * @param  ?GearView  $gear
      */
     public function __construct(
         public Character $character,
@@ -37,6 +40,7 @@ final readonly class CharacterProfile
         public array $runs,
         public array $splits,
         public ?array $build,
+        public ?array $gear = null,
     ) {}
 
     public static function from(Character $character): self
@@ -50,6 +54,9 @@ final readonly class CharacterProfile
         $levelTimes = $sharesLevels && is_array($character->level_times) ? $character->level_times : [];
         $run = $character->activeMapRun();
         $tier = $run !== null ? (int) ($run['tier'] ?? 0) : 0;
+        $gear = $character->sharesGroup(UploadGroup::Gear) && is_array($character->gear_snapshot)
+            ? GearSnapshotView::from($character->gear_snapshot)
+            : null;
 
         return new self(
             character: $character,
@@ -69,6 +76,7 @@ final readonly class CharacterProfile
             runs: self::runs($mapRuns, $sharesDeaths),
             splits: self::splits($levelTimes, $sharesDeaths),
             build: $character->sharesGroup(UploadGroup::Builds) ? self::build($character) : null,
+            gear: $gear,
         );
     }
 

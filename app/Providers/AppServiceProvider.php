@@ -83,5 +83,29 @@ final class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute($perMinute)->by((string) $request->ip());
         });
+
+        RateLimiter::for('guild-create', function (Request $request): Limit {
+            $perHour = (int) config('wayofexile.rates.guild_create_per_hour', 10);
+            $install = $request->attributes->get(AuthenticateInstall::REQUEST_ATTRIBUTE);
+            $key = $install instanceof Install ? 'install:'.$install->install_id : 'ip:'.(string) $request->ip();
+
+            return Limit::perHour($perHour)->by($key);
+        });
+
+        RateLimiter::for('guild-join', function (Request $request): Limit {
+            $perMinute = (int) config('wayofexile.rates.guild_join_per_minute', 15);
+            $install = $request->attributes->get(AuthenticateInstall::REQUEST_ATTRIBUTE);
+            $key = $install instanceof Install ? 'install:'.$install->install_id : 'ip:'.(string) $request->ip();
+
+            return Limit::perMinute($perMinute)->by($key);
+        });
+
+        RateLimiter::for('guild-mutate', function (Request $request): Limit {
+            $perMinute = (int) config('wayofexile.rates.guild_mutate_per_minute', 30);
+            $install = $request->attributes->get(AuthenticateInstall::REQUEST_ATTRIBUTE);
+            $key = $install instanceof Install ? 'install:'.$install->install_id : 'ip:'.(string) $request->ip();
+
+            return Limit::perMinute($perMinute)->by($key);
+        });
     }
 }

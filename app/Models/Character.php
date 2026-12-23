@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UploadGroup;
+use App\Support\GearSnapshotSanitizer;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -30,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property list<array<string, mixed>>|null $campaign_bonuses
  * @property list<array<string, mixed>>|null $map_runs
  * @property array<string, mixed>|null $build_summary
+ * @property array<string, mixed>|null $gear_snapshot
  * @property int $sync_count
  * @property Carbon|null $last_synced_at
  * @property Carbon $created_at
@@ -61,6 +63,7 @@ final class Character extends Model
         'campaign_bonuses',
         'map_runs',
         'build_summary',
+        'gear_snapshot',
         'sync_count',
         'last_synced_at',
     ];
@@ -83,6 +86,7 @@ final class Character extends Model
             'campaign_bonuses' => 'array',
             'map_runs' => 'array',
             'build_summary' => 'array',
+            'gear_snapshot' => 'array',
             'sync_count' => 'integer',
             'last_synced_at' => 'datetime',
         ];
@@ -163,6 +167,9 @@ final class Character extends Model
         if ($this->sharesGroup(UploadGroup::Builds) && is_array($this->build_summary)) {
             $summary['buildName'] = $this->build_summary['name'] ?? null;
         }
+        if ($this->sharesGroup(UploadGroup::Gear) && is_array($this->gear_snapshot)) {
+            $summary = array_merge($summary, GearSnapshotSanitizer::summary($this->gear_snapshot));
+        }
 
         return $summary;
     }
@@ -226,6 +233,19 @@ final class Character extends Model
         }
         if ($this->sharesGroup(UploadGroup::Builds) && is_array($this->build_summary)) {
             $detail['build'] = $this->build_summary;
+        }
+        if ($this->sharesGroup(UploadGroup::Gear) && is_array($this->gear_snapshot)) {
+            $gear = $this->gear_snapshot;
+            if (array_key_exists('passiveWeaponSets', $gear)) {
+                $sets = $gear['passiveWeaponSets'];
+                if (! is_array($sets) || $sets === []) {
+                    unset($gear['passiveWeaponSets']);
+                }
+                if (is_array($sets) && $sets !== []) {
+                    $gear['passiveWeaponSets'] = (object) $sets;
+                }
+            }
+            $detail['gear'] = $gear;
         }
 
         return $detail;

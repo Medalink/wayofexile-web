@@ -10,6 +10,7 @@ enum UploadGroup: string
     case Deaths = 'deaths';
     case Rewards = 'rewards';
     case Builds = 'builds';
+    case Gear = 'gear';
 
     /** @return list<string> */
     public static function allValues(): array
@@ -29,6 +30,7 @@ enum UploadGroup: string
             self::Deaths => 'Deaths',
             self::Rewards => 'Campaign bonuses',
             self::Builds => 'Active build',
+            self::Gear => 'Gear, passives and PoB2 stats',
         };
     }
 
@@ -41,6 +43,7 @@ enum UploadGroup: string
             self::Deaths => 'Total death count recorded for the character.',
             self::Rewards => 'Permanent PoE2 campaign bonuses (earned, missed, and upcoming stops).',
             self::Builds => 'Active build name, author, ascendancy, source link, and gem/item/passive counts.',
+            self::Gear => 'Equipped gear, skills, allocated passive tree nodes, and PoB2 DPS/EHP summary.',
         };
     }
 }

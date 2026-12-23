@@ -42,6 +42,13 @@
         </p>
     </section>
 
+    <section class="doc-section" aria-labelledby="h-guilds">
+        <h2 id="h-guilds">Guilds</h2>
+        <p>
+            Guilds group linked desktop installs into a shared roster page. We store the guild name, optional tag and description, member roles (<code>owner</code>, <code>officer</code>, or <code>member</code>), and a SHA-256 hash of the invite code. Invite codes are shown only when created or rotated. Guild rosters display only the characters and opt-in groups each member already chooses to share.
+        </p>
+    </section>
+
     <section class="doc-section" aria-labelledby="h-rooms">
         <h2 id="h-rooms">War Rooms</h2>
         <p>
@@ -73,6 +80,14 @@ POST   /api/v1/installs/link-code
 DELETE /api/v1/installs/me/link
 GET    /api/v1/public/characters
 GET    /api/v1/public/characters/{slug}
+GET    /api/v1/guilds
+POST   /api/v1/guilds
+POST   /api/v1/guilds/join
+POST   /api/v1/guilds/{slug}/invite
+DELETE /api/v1/guilds/{slug}/leave
+DELETE /api/v1/guilds/{slug}/members/{member}
+GET    /api/v1/public/guilds
+GET    /api/v1/public/guilds/{slug}
 POST   /api/v1/warmap/rooms
 POST   /api/v1/warmap/rooms/{room}/join
 GET    /api/v1/warmap/rooms/{room}

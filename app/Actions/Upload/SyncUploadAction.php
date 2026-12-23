@@ -7,6 +7,7 @@ use App\Models\Character;
 use App\Models\Install;
 use App\Models\SyncLog;
 use App\Support\Format;
+use App\Support\GearSnapshotSanitizer;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -151,6 +152,7 @@ final class SyncUploadAction
         $deaths = $this->groupData($accepted, UploadGroup::Deaths, $payload, 'deaths');
         $rewards = $this->groupData($accepted, UploadGroup::Rewards, $payload, 'rewards');
         $build = $this->sanitizeBuild($this->groupData($accepted, UploadGroup::Builds, $payload, 'build'));
+        $gear = GearSnapshotSanitizer::sanitize($this->groupData($accepted, UploadGroup::Gear, $payload, 'gear'));
 
         $levelTimes = $levels !== null ? $this->listOrNull($levels['levelTimes'] ?? null) : null;
         $mapRuns = $areas !== null ? $this->listOrNull($areas['mapRuns'] ?? null) : null;
@@ -181,6 +183,7 @@ final class SyncUploadAction
             'campaign_bonuses' => $rewards !== null ? $this->listOrNull($rewards['campaignBonuses'] ?? null) : null,
             'map_runs' => $mapRuns,
             'build_summary' => $build,
+            'gear_snapshot' => $gear,
             'sync_count' => $character->sync_count + 1,
             'last_synced_at' => $now,
         ]);
@@ -203,6 +206,7 @@ final class SyncUploadAction
         $sharesDeaths = in_array(UploadGroup::Deaths->value, $accepted, strict: true);
         $sharesRewards = in_array(UploadGroup::Rewards->value, $accepted, strict: true);
         $sharesBuilds = in_array(UploadGroup::Builds->value, $accepted, strict: true);
+        $sharesGear = in_array(UploadGroup::Gear->value, $accepted, strict: true);
 
         foreach ($query->get() as $other) {
             $nextGroups = array_values(array_intersect($other->shared_groups, $accepted));
@@ -250,6 +254,9 @@ final class SyncUploadAction
             }
             if (! $sharesBuilds && $other->build_summary !== null) {
                 $updates['build_summary'] = null;
+            }
+            if (! $sharesGear && $other->gear_snapshot !== null) {
+                $updates['gear_snapshot'] = null;
             }
             if ($updates !== []) {
                 $other->fill($updates)->save();

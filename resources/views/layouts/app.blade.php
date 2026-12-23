@@ -23,6 +23,7 @@
 
         <nav class="top-nav" aria-label="Site">
             <a href="{{ route('home') }}" @if(request()->routeIs('home', 'characters.show')) aria-current="page" @endif>Characters</a>
+            <a href="{{ route('guilds.index') }}" @if(request()->routeIs('guilds.*')) aria-current="page" @endif>Guilds</a>
             <a href="{{ route('warmap') }}" @if(request()->routeIs('warmap')) aria-current="page" @endif>War Map</a>
             <a href="{{ route('link.show') }}" @if(request()->routeIs('link.*')) aria-current="page" @endif>Link app</a>
             <a href="{{ route('privacy') }}" @if(request()->routeIs('privacy')) aria-current="page" @endif>API</a>
@@ -34,6 +35,7 @@
             <summary class="btn" data-quiet data-small>Menu</summary>
             <nav class="top-menu-list" aria-label="Site mobile">
                 <a href="{{ route('home') }}" @if(request()->routeIs('home', 'characters.show')) aria-current="page" @endif>Characters</a>
+                <a href="{{ route('guilds.index') }}" @if(request()->routeIs('guilds.*')) aria-current="page" @endif>Guilds</a>
                 <a href="{{ route('warmap') }}" @if(request()->routeIs('warmap')) aria-current="page" @endif>War Map</a>
                 <a href="{{ route('link.show') }}" @if(request()->routeIs('link.*')) aria-current="page" @endif>Link app</a>
                 <a href="{{ route('privacy') }}" @if(request()->routeIs('privacy')) aria-current="page" @endif>API</a>

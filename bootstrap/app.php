@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AuthenticateInstall;
 use App\Http\Middleware\ProtectWarmapRoomRequests;
+use App\Support\Guild\GuildException;
 use App\Support\Warmap\Rooms\RoomException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -30,6 +31,17 @@ return Application::configure(basePath: dirname(__DIR__))
                 'invalid_invite', 'leader_required', 'own_claim_required' => 403,
                 'room_expired' => 410,
                 'room_full', 'already_claimed', 'attack_claimed', 'claim_expired', 'invalid_order_state' => 409,
+                default => 422,
+            };
+
+            return response()->json(['error' => $e->getMessage()], $status);
+        });
+        $exceptions->dontReport(GuildException::class);
+        $exceptions->render(function (GuildException $e) {
+            $status = match ($e->getMessage()) {
+                'guild_not_found', 'member_not_found' => 404,
+                'invalid_invite', 'not_a_member', 'officer_required', 'cannot_kick_owner', 'cannot_kick_officer' => 403,
+                'guild_full' => 409,
                 default => 422,
             };
 

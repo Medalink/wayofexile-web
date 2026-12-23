@@ -18,12 +18,15 @@ $trustedProxies = match ($rawProxies) {
     )),
 };
 
+$rawMaxSyncBytes = (int) env('WAYOFEXILE_MAX_SYNC_BYTES', 524288);
+$maxSyncBytes = $rawMaxSyncBytes === 262144 ? 524288 : max(16384, $rawMaxSyncBytes);
+
 return [
     'release_version' => (string) env('WAYOFEXILE_RELEASE_VERSION', '0.1.0'),
     'download_url' => (string) env('WAYOFEXILE_DOWNLOAD_URL', 'https://github.com/Medalink/wayofexile-app/releases/latest'),
     'link_code_ttl_minutes' => max(1, (int) env('WAYOFEXILE_LINK_CODE_TTL_MINUTES', 15)),
     'refused_groups' => $refused,
-    'max_sync_bytes' => max(16384, (int) env('WAYOFEXILE_MAX_SYNC_BYTES', 262144)),
+    'max_sync_bytes' => $maxSyncBytes,
     'max_characters_per_install' => max(1, (int) env('WAYOFEXILE_MAX_CHARACTERS_PER_INSTALL', 50)),
     'stats_cache_seconds' => max(0, (int) env('WAYOFEXILE_STATS_CACHE_SECONDS', 30)),
     'trusted_proxies' => $trustedProxies,
@@ -49,5 +52,8 @@ return [
         'link_code_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_LINK_CODE_PER_HOUR', 20)),
         'link_redeem_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_LINK_REDEEM_PER_MINUTE', 10)),
         'public_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_PUBLIC_PER_MINUTE', 120)),
+        'guild_create_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_GUILD_CREATE_PER_HOUR', 10)),
+        'guild_join_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_GUILD_JOIN_PER_MINUTE', 15)),
+        'guild_mutate_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_GUILD_MUTATE_PER_MINUTE', 30)),
     ],
 ];

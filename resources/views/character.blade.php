@@ -68,6 +68,9 @@
         @if($profile->build !== null)
             <a href="#build">Build</a>
         @endif
+        @if($profile->gear !== null)
+            <a href="#gear">Gear and PoB2</a>
+        @endif
         <a href="#groups">Sync groups</a>
     </nav>
 
@@ -191,6 +194,170 @@
                     <div><b>{{ $profile->build['passives'] }}</b><span>passives</span></div>
                 </div>
             </div>
+        </section>
+    @endif
+
+    @if($profile->gear !== null)
+        <section class="sec" id="gear" aria-labelledby="h-gear">
+            <div class="sec-head">
+                <h2 id="h-gear">Gear and PoB2 stats</h2>
+                <span class="grow"></span>
+                @if($profile->gear['passiveCount'] > 0)
+                    <span class="num muted">{{ $profile->gear['passiveCount'] }} passive nodes</span>
+                @endif
+                @if($profile->gear['sourceUrl'] !== null)
+                    <a class="btn" data-quiet data-small href="{{ $profile->gear['sourceUrl'] }}" target="_blank" rel="noopener noreferrer">Open source guide</a>
+                @endif
+            </div>
+
+            @if($profile->gear['ascendancy'] || $profile->gear['league'] || $profile->gear['runtimeVersion'] || $profile->gear['bossMode'] || $profile->gear['weaponSetCounts'] !== [])
+                <div class="gear-meta">
+                    @if($profile->gear['ascendancy'])
+                        <span class="chip" data-tone="accent">{{ $profile->gear['ascendancy'] }}</span>
+                    @endif
+                    @if($profile->gear['league'])
+                        <span class="chip">{{ $profile->gear['league'] }}</span>
+                    @endif
+                    @if($profile->gear['bossMode'])
+                        <span class="chip">{{ $profile->gear['bossMode'] }}</span>
+                    @endif
+                    @if($profile->gear['runtimeVersion'])
+                        <span class="chip">PoB2 {{ $profile->gear['runtimeVersion'] }}</span>
+                    @endif
+                    @foreach($profile->gear['weaponSetCounts'] as $set => $count)
+                        <span class="chip">Set {{ $set }}: {{ $count }} nodes</span>
+                    @endforeach
+                </div>
+            @endif
+
+            @if($profile->gear['kpis'] !== [])
+                <div class="gear-kpis">
+                    @foreach($profile->gear['kpis'] as $kpi)
+                        <div class="gear-kpi">
+                            <span>{{ $kpi['label'] }}</span>
+                            <b class="num">{{ $kpi['value'] }}</b>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
+            @if($profile->gear['resists'] !== [])
+                <div class="gear-resists" aria-label="Resistances">
+                    @foreach($profile->gear['resists'] as $res)
+                        <div class="gear-res" data-res="{{ $res['key'] }}" @if($res['capped']) data-capped @endif>
+                            <span>{{ $res['label'] }}</span>
+                            <b class="num">{{ $res['value'] }}@if($res['max'])<small> / {{ $res['max'] }}</small>@endif</b>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+
+            @if($profile->gear['skills'] !== [])
+                <div class="gear-sub">
+                    <h3>Equipped skills</h3>
+                    <div class="scroll-x">
+                        <table class="data gear-skills">
+                            <thead>
+                            <tr>
+                                <th scope="col">Skill</th>
+                                <th scope="col">Supports</th>
+                                <th scope="col">Level</th>
+                                <th scope="col">DPS</th>
+                                <th scope="col">Share</th>
+                                <th scope="col">Speed / Crit</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            @foreach($profile->gear['skills'] as $skill)
+                                <tr @if($skill['active']) data-active @endif>
+                                    <td>
+                                        <b>{{ $skill['name'] }}</b>
+                                        @if($skill['weaponSet'] !== null)
+                                            <span class="chip">Set {{ $skill['weaponSet'] }}</span>
+                                        @endif
+                                    </td>
+                                    <td class="wrap-text muted">{{ $skill['supports'] !== [] ? implode(', ', $skill['supports']) : '--' }}</td>
+                                    <td class="num">
+                                        @if($skill['level'] !== null)
+                                            {{ $skill['level'] }}@if($skill['quality'])/{{ $skill['quality'] }}%@endif
+                                        @else
+                                            --
+                                        @endif
+                                    </td>
+                                    <td class="num">{{ $skill['dps'] ?? '--' }}</td>
+                                    <td class="num">{{ $skill['dpsShare'] ?? '--' }}</td>
+                                    <td class="num">{{ implode(' · ', array_filter([$skill['speed'], $skill['critChance']])) ?: '--' }}</td>
+                                </tr>
+                            @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            @endif
+
+            @if($profile->gear['items'] !== [])
+                <div class="gear-sub">
+                    <h3>Equipped gear</h3>
+                    <div class="gear-items">
+                        @foreach($profile->gear['items'] as $item)
+                            @php
+                                $itemMods = $item['explicitMods'] !== [] ? $item['explicitMods'] : $item['mods'];
+                            @endphp
+                            <article class="gear-item" data-rarity="{{ strtolower($item['rarity']) }}">
+                                <header class="gear-item-head">
+                                    <span class="gear-slot">{{ $item['slot'] }}</span>
+                                    <span class="chip">{{ $item['rarity'] }}</span>
+                                </header>
+                                <div class="gear-item-title">
+                                    @if($item['name'] !== '')
+                                        <b>{{ $item['name'] }}</b>
+                                    @endif
+                                    @if($item['base'] !== '')
+                                        <span>{{ $item['base'] }}</span>
+                                    @endif
+                                </div>
+                                @if($item['itemLevel'] !== null || $item['quality'] !== null || $item['sockets'] || $item['corrupted'])
+                                    <p class="gear-item-meta">
+                                        @if($item['itemLevel'] !== null)
+                                            <span>iLvl {{ $item['itemLevel'] }}</span>
+                                        @endif
+                                        @if($item['quality'] !== null && $item['quality'] > 0)
+                                            <span>Q{{ $item['quality'] }}%</span>
+                                        @endif
+                                        @if($item['sockets'])
+                                            <span>Sockets {{ $item['sockets'] }}</span>
+                                        @endif
+                                        @if($item['corrupted'])
+                                            <span class="gear-corrupted">Corrupted</span>
+                                        @endif
+                                    </p>
+                                @endif
+                                @if($item['enchantMods'] !== [])
+                                    <ul class="gear-mods" data-kind="enchant">
+                                        @foreach($item['enchantMods'] as $mod)
+                                            <li>{{ $mod }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                                @if($item['implicitMods'] !== [])
+                                    <ul class="gear-mods" data-kind="implicit">
+                                        @foreach($item['implicitMods'] as $mod)
+                                            <li>{{ $mod }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                                @if($itemMods !== [])
+                                    <ul class="gear-mods">
+                                        @foreach($itemMods as $mod)
+                                            <li>{{ $mod }}</li>
+                                        @endforeach
+                                    </ul>
+                                @endif
+                            </article>
+                        @endforeach
+                    </div>
+                </div>
+            @endif
         </section>
     @endif
 

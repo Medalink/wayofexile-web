@@ -1,0 +1,120 @@
+.guild-head-row {
+  margin-block-end: 0;
+}
+
+.guild-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+}
+
+.guild-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.guild-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 18px 20px;
+  background: var(--sd-tone-1);
+  box-shadow: inset 0 2px 0 var(--sd-accent), 0 0 0 1px var(--hair);
+  text-decoration: none;
+}
+
+.guild-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.guild-card h2 {
+  font-size: 1.5rem;
+  font-weight: var(--font-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.guild-desc {
+  color: var(--sd-fg-muted);
+  font-size: var(--text-base);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.guild-stats,
+.guild-summary-figs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin: 0;
+}
+
+.guild-summary-figs {
+  max-inline-size: 640px;
+  margin-block-start: 22px;
+}
+
+.guild-stats dt,
+.guild-summary-figs dt {
+  color: var(--sd-fg-muted);
+  font-size: var(--text-xs);
+}
+
+.guild-stats dd,
+.guild-summary-figs dd {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+}
+
+.guild-roster {
+  min-inline-size: 860px;
+}
+
+.guild-char-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.guild-roster .chip {
+  margin-inline-start: 6px;
+}
+
+.guild-members {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 10px;
+}
+
+.guild-member {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 12px 14px;
+  background: var(--sd-tone-1);
+  box-shadow: 0 0 0 1px var(--hair);
+  font-size: var(--text-base);
+}
+
+@media (hover: hover) {
+  .guild-card:hover {
+    box-shadow: inset 0 2px 0 var(--sd-accent), 0 0 0 1px var(--hair2);
+  }
+
+  .guild-char-link:hover {
+    color: var(--sd-accent);
+  }
+}
+
+@media (max-width: 700px) {
+  .guild-stats,
+  .guild-summary-figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

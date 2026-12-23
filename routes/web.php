@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Web\CharacterController;
+use App\Http\Controllers\Web\GuildController;
 use App\Http\Controllers\Web\HomeController;
 use App\Http\Controllers\Web\LinkController;
 use App\Http\Controllers\Web\PrivacyController;
@@ -15,6 +16,12 @@ Route::middleware('throttle:wayofexile-public')->group(function (): void {
     Route::get('/characters/{slug}', CharacterController::class)
         ->where('slug', '[a-z0-9-]+')
         ->name('characters.show');
+
+    Route::get('/guilds', [GuildController::class, 'index'])->name('guilds.index');
+
+    Route::get('/guilds/{slug}', [GuildController::class, 'show'])
+        ->where('slug', '[a-z0-9-]+')
+        ->name('guilds.show');
 
     Route::get('/link', [LinkController::class, 'show'])->name('link.show');
 

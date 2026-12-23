@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -17,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $last_seen_at
  * @property Carbon $created_at
  * @property Carbon $updated_at
+ * @property-read Collection<int, Character> $characters
  */
 final class Install extends Model
 {
@@ -54,5 +56,11 @@ final class Install extends Model
     public function characters(): HasMany
     {
         return $this->hasMany(Character::class);
+    }
+
+    /** @return HasMany<GuildMember, $this> */
+    public function guildMemberships(): HasMany
+    {
+        return $this->hasMany(GuildMember::class);
     }
 }

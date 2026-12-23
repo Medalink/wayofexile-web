@@ -192,6 +192,9 @@ function appEnvironment(url, overrides = {}) {
         WAYOFEXILE_RATE_ROOM_MUTATE_IP_PER_MINUTE: '300',
         WAYOFEXILE_RATE_ROOM_READ_PER_MINUTE: '100',
         WAYOFEXILE_RATE_ROOM_READ_IP_PER_MINUTE: '200',
+        WAYOFEXILE_RATE_GUILD_CREATE_PER_HOUR: '100',
+        WAYOFEXILE_RATE_GUILD_JOIN_PER_MINUTE: '100',
+        WAYOFEXILE_RATE_GUILD_MUTATE_PER_MINUTE: '100',
         PHP_CLI_SERVER_WORKERS: '4',
         ...overrides,
     };
@@ -302,7 +305,7 @@ async function main() {
             shown: true,
         };
         await command('node', ['e2e/run.mjs', '--url', url, '--refused-url', refusedUrl, ...extraArgs], options);
-        for (const suite of ['war-plan', 'war-rooms', 'war-rooms-ui']) {
+        for (const suite of ['war-plan', 'war-rooms', 'war-rooms-ui', 'guilds-and-gear']) {
             await command('node', [`e2e/${suite}.mjs`, url], options);
         }
         code = 0;
