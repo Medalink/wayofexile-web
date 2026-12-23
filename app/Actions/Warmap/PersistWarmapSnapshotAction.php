@@ -6,6 +6,7 @@ use App\Enums\WarmapLeague;
 use App\Models\WarmapEvent;
 use App\Models\WarmapSnapshot;
 use App\Support\Warmap\CastleGraph;
+use App\Support\Warmap\WarmapReplayCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +64,9 @@ final class PersistWarmapSnapshotAction
         });
 
         Cache::forget('warmap:'.$league->value);
-        Cache::forget('warmap:replay:'.$league->value);
+        foreach (WarmapReplayCache::allKeys($league) as $key) {
+            Cache::forget($key);
+        }
         if ($league === WarmapLeague::Sc) {
             Cache::forget('warmap:summary');
         }

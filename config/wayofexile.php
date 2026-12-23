@@ -37,8 +37,6 @@ return [
         'cache_seconds' => max(0, (int) env('WAYOFEXILE_WARMAP_CACHE_SECONDS', 60)),
         'sync_timeout_seconds' => max(2, (int) env('WAYOFEXILE_WARMAP_SYNC_TIMEOUT_SECONDS', 10)),
         'auto_sync' => filter_var(env('WAYOFEXILE_WARMAP_AUTO_SYNC', true), FILTER_VALIDATE_BOOL),
-        'retention_snapshot_days' => max(1, (int) env('WAYOFEXILE_WARMAP_RETENTION_SNAPSHOT_DAYS', 14)),
-        'retention_event_days' => max(1, (int) env('WAYOFEXILE_WARMAP_RETENTION_EVENT_DAYS', 30)),
     ],
     'rates' => [
         'room_create_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_ROOM_CREATE_PER_HOUR', 5)),

@@ -116,7 +116,8 @@ export function replay(state, initial, load, redraw) {
         scrub.min = first;
         scrub.max = last;
         scrub.disabled = play.disabled = first === last;
-        $('#flips').textContent = data.flips.length + (data.flips.length === 1 ? ' flip' : ' flips');
+        const flipTotal = Number.isInteger(data.flipCount) ? data.flipCount : data.flips.length;
+        $('#flips').textContent = flipTotal.toLocaleString('en-US') + (flipTotal === 1 ? ' flip' : ' flips');
         $('#ticks').replaceChildren(...[...new Set(data.flips)].map(at => {
             const tick = document.createElement('i');
             tick.style.left = 100 * (at - first) / Math.max(1, last - first) + '%';

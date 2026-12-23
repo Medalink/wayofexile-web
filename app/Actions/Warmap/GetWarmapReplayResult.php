@@ -24,5 +24,7 @@ final readonly class GetWarmapReplayResult
         public int $frameCount,
         public array $frames,
         public array $events,
+        public ?string $eventsSince = null,
+        public bool $eventsTruncated = false,
     ) {}
 }

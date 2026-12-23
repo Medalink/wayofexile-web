@@ -17,5 +17,6 @@ final readonly class WarmapWindow
         public array $events,
         public ?array $flips = null,
         public array $recentFlips = [],
+        public ?int $flipCount = null,
     ) {}
 }

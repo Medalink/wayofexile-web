@@ -12,7 +12,7 @@ Artisan::command('wayofexile:prune', function (PruneStaleDataAction $action): vo
     $this->info("Pruned {$result->syncLogsDeleted} sync logs and {$result->linkCodesDeleted} expired link codes.");
     $this->info("Pruned {$result->warmapSnapshotsDeleted} castle snapshots and {$result->warmapEventsDeleted} expired events.");
     $this->info("Pruned {$result->warmapRoomsDeleted} expired War Rooms.");
-})->purpose('Remove old sync logs, expired or used link codes, old castle data and expired War Rooms.');
+})->purpose('Remove old sync logs, expired or used link codes, and expired War Rooms.');
 
 Schedule::command('wayofexile:prune')->dailyAt('03:30');
 

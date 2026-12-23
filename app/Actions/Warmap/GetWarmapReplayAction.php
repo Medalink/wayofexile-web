@@ -6,21 +6,29 @@ use App\Enums\WarmapLeague;
 use App\Models\WarmapEvent;
 use App\Models\WarmapSnapshot;
 use App\Support\Warmap\CastleGraph;
+use App\Support\Warmap\WarmapReplayCache;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final class GetWarmapReplayAction
 {
     private const LIMIT = 96;
 
+    private const FULL_EVENTS_HOURS = 168;
+
+    private const EVENT_LIMIT = 500;
+
+    private const FLIP_BUCKETS = 240;
+
     public function handle(WarmapLeague $league, int $hours, ?int $window, bool $markers): GetWarmapReplayResult|WarmapWindow
     {
-        $key = 'warmap:replay:'.$league->value;
         $ttl = (int) config('wayofexile.warmap.cache_seconds');
         if ($window !== null) {
             return $this->window($league, $window, $ttl, $markers);
         }
 
+        $key = WarmapReplayCache::key($league, $hours);
         $cached = $ttl > 0 ? Cache::get($key) : null;
         if (is_array($cached) && ($cached['hours'] ?? null) === $hours) {
             return new GetWarmapReplayResult(...$cached);
@@ -32,13 +40,8 @@ final class GetWarmapReplayAction
         }
 
         $end = $latest->source_updated_at;
-        $ids = WarmapSnapshot::forLeague($league)
-            ->whereBetween('source_updated_at', [$end->subHours($hours), $end])
-            ->orderBy('source_updated_at')->pluck('id')->all();
-        if (count($ids) > self::LIMIT) {
-            $stride = (count($ids) - 1) / (self::LIMIT - 1);
-            $ids = array_map(static fn (int $i): int => $ids[(int) round($i * $stride)], range(0, self::LIMIT - 1));
-        }
+        $start = $end->subHours($hours);
+        $ids = $this->sampledSnapshotIds($league, $start, $end);
 
         $frames = [];
         $snapshots = WarmapSnapshot::forLeague($league)->whereKey($ids)->orderBy('source_updated_at')->get();
@@ -56,17 +59,72 @@ final class GetWarmapReplayAction
             ];
         }
 
-        $events = WarmapEvent::query()->where('league_slug', $league->value)
-            ->whereBetween('occurred_at', [$snapshots->first()->source_updated_at ?? $end, $end])
-            ->latest('occurred_at')->latest('id')->get()
-            ->map(static fn (WarmapEvent $event): array => $event->publicData())->all();
+        $firstSnapshot = $snapshots->first();
+        $eventsStart = $firstSnapshot->source_updated_at ?? $end;
+        $eventsQuery = WarmapEvent::query()->where('league_slug', $league->value)
+            ->whereBetween('occurred_at', [$eventsStart, $end])
+            ->latest('occurred_at')->latest('id');
 
-        $result = new GetWarmapReplayResult($league->metadata(), $hours, count($frames), $frames, array_values($events));
+        $eventsTruncated = false;
+        $rows = $hours > self::FULL_EVENTS_HOURS
+            ? $eventsQuery->limit(self::EVENT_LIMIT + 1)->get()
+            : $eventsQuery->get();
+        if ($hours > self::FULL_EVENTS_HOURS && $rows->count() > self::EVENT_LIMIT) {
+            $eventsTruncated = true;
+            $rows = $rows->take(self::EVENT_LIMIT);
+        }
+
+        $oldestEvent = $rows->last();
+        $eventsSince = $eventsTruncated && $oldestEvent !== null
+            ? $oldestEvent->occurred_at->toIso8601ZuluString()
+            : $eventsStart->toIso8601ZuluString();
+        $events = $rows->map(static fn (WarmapEvent $event): array => $event->publicData())->all();
+
+        $result = new GetWarmapReplayResult(
+            $league->metadata(),
+            $hours,
+            count($frames),
+            $frames,
+            array_values($events),
+            $eventsSince,
+            $eventsTruncated,
+        );
         if ($ttl > 0) {
             Cache::put($key, get_object_vars($result), $ttl);
         }
 
         return $result;
+    }
+
+    /** @return list<int> */
+    private function sampledSnapshotIds(WarmapLeague $league, CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        /** @var list<object{id: int|string}> $rows */
+        $rows = DB::select(
+            'SELECT id FROM (
+                SELECT id,
+                       row_number() OVER (ORDER BY source_updated_at) AS rn,
+                       count(*) OVER () AS total
+                FROM warmap_snapshots
+                WHERE league_slug = ? AND castles IS NOT NULL AND source_updated_at BETWEEN ? AND ?
+            ) s
+            WHERE CASE
+                WHEN total <= ? THEN true
+                WHEN rn = 1 OR rn = total THEN true
+                ELSE ((rn - 1) * ?) / (total - 1) > ((rn - 2) * ?) / (total - 1)
+            END
+            ORDER BY rn',
+            [
+                $league->value,
+                $start->toIso8601ZuluString(),
+                $end->toIso8601ZuluString(),
+                self::LIMIT,
+                self::LIMIT - 1,
+                self::LIMIT - 1,
+            ],
+        );
+
+        return array_map(static fn (object $row): int => (int) $row->id, $rows);
     }
 
     private function window(WarmapLeague $league, int $cursor, int $ttl, bool $markers): WarmapWindow
@@ -119,16 +177,65 @@ final class GetWarmapReplayAction
         });
 
         $flips = null;
+        $flipCount = null;
         if ($markers) {
-            $flips = [];
-            $times = WarmapEvent::query()->where('league_slug', $league->value)
-                ->whereBetween('occurred_at', [$first, $last])->where('event_type', 'flipped')
-                ->latest('occurred_at')->limit(4096)->toBase()->pluck('occurred_at');
-            foreach ($times->reverse() as $time) {
-                $flips[] = CarbonImmutable::parse($time)->getTimestamp();
-            }
+            [$flips, $flipCount] = $this->flipMarkers($league, $first, $last, $ttl);
         }
 
-        return new WarmapWindow($data[0], $data[1], $data[3], $data[4], $flips, $data[2]);
+        return new WarmapWindow($data[0], $data[1], $data[3], $data[4], $flips, $data[2], $flipCount);
+    }
+
+    /** @return array{0: list<int>, 1: int} */
+    private function flipMarkers(WarmapLeague $league, CarbonImmutable $first, CarbonImmutable $last, int $ttl): array
+    {
+        $firstTs = $first->getTimestamp();
+        $lastTs = $last->getTimestamp();
+        $key = implode(':', ['warmap', 'markers-v1', $league->value, $firstTs, $lastTs]);
+        $compute = static function () use ($league, $first, $last, $firstTs, $lastTs): array {
+            $span = max(0, $lastTs - $firstTs);
+
+            /** @var list<object{bucket: int|string, first_at: int|string, cnt: int|string}> $rows */
+            $rows = DB::select(
+                "SELECT
+                    CASE
+                        WHEN ? = 0 THEN 0
+                        ELSE LEAST(?, GREATEST(0, floor((extract(epoch FROM occurred_at) - ?) * ? / NULLIF(?, 0))::int))
+                    END AS bucket,
+                    floor(extract(epoch FROM min(occurred_at)))::bigint AS first_at,
+                    count(*)::bigint AS cnt
+                FROM warmap_events
+                WHERE league_slug = ?
+                  AND event_type = 'flipped'
+                  AND occurred_at BETWEEN ? AND ?
+                GROUP BY 1
+                ORDER BY 1",
+                [
+                    $span,
+                    self::FLIP_BUCKETS - 1,
+                    $firstTs,
+                    self::FLIP_BUCKETS,
+                    $span,
+                    $league->value,
+                    $first->toIso8601ZuluString(),
+                    $last->toIso8601ZuluString(),
+                ],
+            );
+
+            $buckets = [];
+            $total = 0;
+            foreach ($rows as $row) {
+                $buckets[] = max($firstTs, min($lastTs, (int) $row->first_at));
+                $total += (int) $row->cnt;
+            }
+
+            return [array_values(array_unique($buckets)), $total];
+        };
+
+        if ($ttl <= 0) {
+            return $compute();
+        }
+
+        /** @var array{0: list<int>, 1: int} */
+        return Cache::remember($key, $ttl, $compute);
     }
 }
