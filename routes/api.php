@@ -27,6 +27,9 @@ Route::prefix('v1')->group(function (): void {
 
         Route::delete('/installs/me/link', [InstallController::class, 'unlink']);
 
+        Route::get('/installs/me/characters', [InstallController::class, 'characters'])
+            ->middleware('throttle:wayofexile-install-characters');
+
         Route::delete('/installs/me/characters/{slug}', [InstallController::class, 'deleteCharacter'])
             ->where('slug', '[a-z0-9-]+');
 

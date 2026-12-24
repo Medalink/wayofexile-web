@@ -107,5 +107,13 @@ final class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute($perMinute)->by($key);
         });
+
+        RateLimiter::for('wayofexile-install-characters', function (Request $request): Limit {
+            $perMinute = (int) config('wayofexile.rates.install_characters_per_minute', 60);
+            $install = $request->attributes->get(AuthenticateInstall::REQUEST_ATTRIBUTE);
+            $key = $install instanceof Install ? 'install:'.$install->install_id : 'ip:'.(string) $request->ip();
+
+            return Limit::perMinute($perMinute)->by($key);
+        });
     }
 }

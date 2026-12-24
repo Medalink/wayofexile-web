@@ -65,5 +65,6 @@ return [
         'guild_create_per_hour' => max(1, (int) env('WAYOFEXILE_RATE_GUILD_CREATE_PER_HOUR', 10)),
         'guild_join_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_GUILD_JOIN_PER_MINUTE', 15)),
         'guild_mutate_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_GUILD_MUTATE_PER_MINUTE', 30)),
+        'install_characters_per_minute' => max(1, (int) env('WAYOFEXILE_RATE_INSTALL_CHARACTERS_PER_MINUTE', 60)),
     ],
 ];

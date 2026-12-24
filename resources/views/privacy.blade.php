@@ -81,6 +81,7 @@ GET    /api/v1/installs/me
 POST   /api/v1/upload/sync
 POST   /api/v1/installs/link-code
 DELETE /api/v1/installs/me/link
+GET    /api/v1/installs/me/characters
 DELETE /api/v1/installs/me/characters/{slug}
 DELETE /api/v1/installs/me
 GET    /api/v1/public/characters

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Actions\Install\DeleteCharacterAction;
 use App\Actions\Install\DeleteInstallAction;
 use App\Actions\Install\IssueLinkCodeAction;
+use App\Actions\Install\ListMyCharactersAction;
 use App\Actions\Install\RegisterInstallAction;
 use App\Actions\Install\UnlinkInstallAction;
 use App\Http\Middleware\AuthenticateInstall;
@@ -59,13 +60,22 @@ final class InstallController
         return response()->noContent();
     }
 
+    public function characters(Request $request, ListMyCharactersAction $action): JsonResponse
+    {
+        $install = $this->installFrom($request);
+
+        return response()
+            ->json(['characters' => $action->handle($install)])
+            ->header('Cache-Control', 'no-store');
+    }
+
     public function deleteCharacter(Request $request, string $slug, DeleteCharacterAction $action): JsonResponse|Response
     {
         $install = $this->installFrom($request);
         $deleted = $action->handle($install, $slug);
         if (! $deleted) {
             return response()->json([
-                'error' => 'not_found',
+                'error' => 'character_not_found',
                 'message' => 'Character not found.',
             ], 404);
         }

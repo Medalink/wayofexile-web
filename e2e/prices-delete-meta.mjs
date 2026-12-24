@@ -853,11 +853,21 @@ try {
     });
     const soloSlug = soloGuild.data.guild.slug;
 
-    await jsonReq(`/api/v1/installs/me/characters/${aliceSlug}`, {
+    await jsonReq('/api/v1/installs/me/characters', { expected: 401 });
+    await jsonReq('/api/v1/installs/me/characters', {
+        headers: { 'X-Install-Id': alice.installId, Authorization: 'Bearer wrong-token' },
+        expected: 401,
+    });
+    const emptyList = await jsonReq('/api/v1/installs/me/characters', { headers: empty.headers });
+    assert.match(emptyList.headers.get('cache-control') ?? '', /\bno-store\b/);
+    assert.deepEqual(emptyList.data, { characters: [] });
+
+    const crossDelete = await jsonReq(`/api/v1/installs/me/characters/${aliceSlug}`, {
         method: 'DELETE',
         headers: bob.headers,
         expected: 404,
     });
+    assert.equal(crossDelete.data.error, 'character_not_found');
     await jsonReq(`/api/v1/public/characters/${aliceSlug}`);
 
     await jsonReq(`/api/v1/installs/me/characters/${aliceTempSlug}`, {
@@ -865,13 +875,97 @@ try {
         headers: alice.headers,
         expected: 204,
     });
-    await jsonReq(`/api/v1/installs/me/characters/${aliceTempSlug}`, {
+    const secondDelete = await jsonReq(`/api/v1/installs/me/characters/${aliceTempSlug}`, {
         method: 'DELETE',
         headers: alice.headers,
         expected: 404,
     });
+    assert.equal(secondDelete.data.error, 'character_not_found');
     await jsonReq(`/api/v1/public/characters/${aliceTempSlug}`, { expected: 404 });
     await jsonReq(`/api/v1/public/characters/${aliceSlug}`);
+
+    const unknownGet = await jsonReq('/api/v1/installs/me/unknown-route', {
+        headers: alice.headers,
+        expected: 404,
+    });
+    assert.equal(unknownGet.data.error, 'not_found');
+    const unknownDelete = await jsonReq('/api/v1/installs/me/unknown-route', {
+        method: 'DELETE',
+        headers: alice.headers,
+        expected: 404,
+    });
+    assert.equal(unknownDelete.data.error, 'not_found');
+
+    const aliceList = await jsonReq('/api/v1/installs/me/characters', { headers: alice.headers });
+    assert.match(aliceList.headers.get('cache-control') ?? '', /\bno-store\b/);
+    assert.equal(aliceList.data.characters.length, 1);
+    assert.equal(aliceList.data.characters[0].slug, aliceSlug);
+    assert.equal(aliceList.data.characters[0].name, 'DeleteTestA');
+    assert.deepEqual(Object.keys(aliceList.data.characters[0]).sort(), ['class', 'lastSyncedAt', 'level', 'name', 'slug']);
+
+    const sameA = await registerInstall();
+    const sameB = await registerInstall();
+    const sameASlug = await syncCharacter(sameA, 'SameNameProbe', 'Witch', 40);
+    const sameBSlug = await syncCharacter(sameB, 'SameNameProbe', 'Ranger', 55);
+    assert.notEqual(sameASlug, sameBSlug);
+    const sameAList = await jsonReq('/api/v1/installs/me/characters', { headers: sameA.headers });
+    const sameBList = await jsonReq('/api/v1/installs/me/characters', { headers: sameB.headers });
+    assert.equal(sameAList.data.characters.length, 1);
+    assert.equal(sameAList.data.characters[0].slug, sameASlug);
+    assert.equal(sameAList.data.characters[0].class, 'Witch');
+    assert.equal(sameBList.data.characters.length, 1);
+    assert.equal(sameBList.data.characters[0].slug, sameBSlug);
+    assert.equal(sameBList.data.characters[0].class, 'Ranger');
+    await jsonReq('/api/v1/installs/me', { method: 'DELETE', headers: sameA.headers, expected: 204 });
+    await jsonReq('/api/v1/installs/me', { method: 'DELETE', headers: sameB.headers, expected: 204 });
+
+    const collision = await registerInstall();
+    const zedSlug = await syncCharacter(collision, 'Zed', 'Monk', 61);
+    const zedUnderSlug = await syncCharacter(collision, 'Zed_', 'Warrior', 62);
+    const jpSlug = await syncCharacter(collision, '日本語戦士', 'Sorceress', 63);
+    assert.notEqual(zedSlug, zedUnderSlug);
+    assert.match(jpSlug, /^[a-z0-9-]+$/);
+
+    const collisionList = await jsonReq('/api/v1/installs/me/characters', { headers: collision.headers });
+    assert.match(collisionList.headers.get('cache-control') ?? '', /\bno-store\b/);
+    const rows = collisionList.data.characters;
+    assert.deepEqual(rows.map((r) => r.name), ['日本語戦士', 'Zed_', 'Zed']);
+    assert.deepEqual(rows.map((r) => r.slug), [jpSlug, zedUnderSlug, zedSlug]);
+    for (const row of rows) {
+        assert.deepEqual(Object.keys(row).sort(), ['class', 'lastSyncedAt', 'level', 'name', 'slug']);
+    }
+    for (let i = 1; i < rows.length; i++) {
+        assert.ok(Date.parse(rows[i - 1].lastSyncedAt) >= Date.parse(rows[i].lastSyncedAt), 'list must be newest first');
+    }
+
+    const listQueryCheck = await runPhp(
+        "$install = \\App\\Models\\Install::query()->where('install_id', '" + collision.installId + "')->firstOrFail();"
+        + "\\Illuminate\\Support\\Facades\\DB::enableQueryLog();"
+        + "$res = app(\\App\\Actions\\Install\\ListMyCharactersAction::class)->handle($install);"
+        + "echo 'COUNT='.count($res).';QUERIES='.count(\\Illuminate\\Support\\Facades\\DB::getQueryLog());",
+        stubEnv,
+    );
+    assert.equal(listQueryCheck.trim(), 'COUNT=3;QUERIES=1', `character list must run one query, got ${listQueryCheck}`);
+
+    await jsonReq(`/api/v1/installs/me/characters/${zedSlug}`, {
+        method: 'DELETE',
+        headers: collision.headers,
+        expected: 204,
+    });
+    const afterZedDelete = await jsonReq('/api/v1/installs/me/characters', { headers: collision.headers });
+    assert.deepEqual(afterZedDelete.data.characters.map((r) => r.slug), [jpSlug, zedUnderSlug]);
+    await jsonReq(`/api/v1/public/characters/${zedSlug}`, { expected: 404 });
+    await jsonReq(`/api/v1/public/characters/${zedUnderSlug}`);
+
+    await jsonReq(`/api/v1/installs/me/characters/${jpSlug}`, {
+        method: 'DELETE',
+        headers: collision.headers,
+        expected: 204,
+    });
+    const afterJpDelete = await jsonReq('/api/v1/installs/me/characters', { headers: collision.headers });
+    assert.deepEqual(afterJpDelete.data.characters.map((r) => r.slug), [zedUnderSlug]);
+    await jsonReq(`/api/v1/public/characters/${jpSlug}`, { expected: 404 });
+    await jsonReq('/api/v1/installs/me', { method: 'DELETE', headers: collision.headers, expected: 204 });
 
     const guildApiBefore = await jsonReq(`/api/v1/public/guilds/${sharedSlug}`);
     for (const member of guildApiBefore.data.guild.members) {
