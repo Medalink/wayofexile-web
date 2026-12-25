@@ -17,13 +17,13 @@
     <div class="wrap hero-grid">
         <div>
             <h1 id="hero-h1">Track every act, bonus, and map in Path of Exile 2</h1>
-            <p class="lead">Way of Exile is a free Windows companion and overlay. It reads your local Client.txt log for XP pace, permanent campaign bonuses, Waystone map runs and build steps.</p>
+            <p class="lead">Way of Exile is a free Windows companion and overlay. It reads your local Client.txt log for XP pace, permanent campaign bonuses, Waystone map runs and build steps. If you turn on its XP bar hotkey, each press reads that bar from your screen once.</p>
             <div class="cta">
                 <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
                 <a class="btn" data-quiet href="{{ route('link.show') }}">Link desktop app</a>
             </div>
             <ul class="facts">
-                <li>Client.txt only</li>
+                <li>Reads Client.txt</li>
                 <li>No memory reading</li>
                 <li>Sync is opt-in</li>
             </ul>
@@ -216,7 +216,7 @@
                 <div class="step-body">
                     <span class="n">1</span>
                     <h3>Read Client.txt</h3>
-                    <p>Watches only the official Path of Exile 2 log file for zone changes, level-ups, permanent rewards and map seeds.</p>
+                    <p>Watches the official Path of Exile 2 log file for zone changes, level-ups, permanent rewards and map seeds.</p>
                 </div>
             </li>
             <li class="step">
