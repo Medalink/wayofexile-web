@@ -22,8 +22,6 @@ final class HomeController
             'totalMapsCompleted' => $result->totalMapsCompleted,
             'totalSyncs' => $result->totalSyncs,
             'search' => $search,
-            'releaseVersion' => (string) config('wayofexile.release_version', '0.1.0'),
-            'downloadUrl' => (string) config('wayofexile.download_url', 'https://github.com/Medalink/wayofexile-app/releases/latest'),
         ]);
     }
 }

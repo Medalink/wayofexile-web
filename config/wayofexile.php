@@ -20,11 +20,9 @@ $trustedProxies = match ($rawProxies) {
 
 $rawMaxSyncBytes = (int) env('WAYOFEXILE_MAX_SYNC_BYTES', 524288);
 $maxSyncBytes = $rawMaxSyncBytes === 262144 ? 524288 : max(16384, $rawMaxSyncBytes);
-$releaseVersion = (string) env('WAYOFEXILE_RELEASE_VERSION', '0.1.0');
 
 return [
-    'release_version' => $releaseVersion,
-    'user_agent' => "WayOfExile/{$releaseVersion} (contact: https://wayofexile.com)",
+    'user_agent' => 'WayOfExile/web (contact: https://wayofexile.com)',
     'download_url' => (string) env('WAYOFEXILE_DOWNLOAD_URL', 'https://github.com/Medalink/wayofexile-app/releases/latest'),
     'link_code_ttl_minutes' => max(1, (int) env('WAYOFEXILE_LINK_CODE_TTL_MINUTES', 15)),
     'refused_groups' => $refused,
@@ -32,6 +30,11 @@ return [
     'max_characters_per_install' => max(1, (int) env('WAYOFEXILE_MAX_CHARACTERS_PER_INSTALL', 50)),
     'stats_cache_seconds' => max(0, (int) env('WAYOFEXILE_STATS_CACHE_SECONDS', 30)),
     'trusted_proxies' => $trustedProxies,
+    'release' => [
+        'api_url' => (string) env('WAYOFEXILE_RELEASE_API_URL', 'https://api.github.com/repos/Medalink/wayofexile-app/releases/latest'),
+        'timeout_seconds' => max(2, (int) env('WAYOFEXILE_RELEASE_TIMEOUT_SECONDS', 5)),
+        'auto_sync' => filter_var(env('WAYOFEXILE_RELEASE_AUTO_SYNC', true), FILTER_VALIDATE_BOOL),
+    ],
     'warmap' => [
         'room_ttl_hours' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_TTL_HOURS', 72)),
         'room_max_bytes' => max(1, (int) env('WAYOFEXILE_WARMAP_ROOM_MAX_BYTES', 8192)),

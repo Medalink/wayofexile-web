@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Release\GetDesktopReleaseAction;
 use Illuminate\Http\JsonResponse;
 
 final class HealthController
 {
-    public function __invoke(): JsonResponse
+    public function __invoke(GetDesktopReleaseAction $action): JsonResponse
     {
         return response()->json([
             'ok' => true,
             'app' => 'wayofexile-web',
-            'releaseVersion' => (string) config('wayofexile.release_version', '0.1.0'),
+            'releaseVersion' => $action->handle()?->version,
         ]);
     }
 }

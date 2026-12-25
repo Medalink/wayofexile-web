@@ -2,6 +2,7 @@
 
 use App\Actions\Maintenance\PruneStaleDataAction;
 use App\Actions\Prices\SyncPricesAction;
+use App\Actions\Release\SyncDesktopReleaseAction;
 use App\Actions\Warmap\ImportWarmapCapturesAction;
 use App\Actions\Warmap\SyncWarmapAction;
 use App\Enums\WarmapLeague;
@@ -93,3 +94,22 @@ Schedule::command('wayofexile:sync-prices')
     ->everyTenMinutes()
     ->withoutOverlapping(10)
     ->when(static fn (): bool => (bool) config('wayofexile.prices.auto_sync', true));
+
+Artisan::command('wayofexile:sync-release', function (SyncDesktopReleaseAction $action): int {
+    try {
+        $release = $action->handle();
+        $this->info("Desktop release v{$release->version}: {$release->url}");
+
+        return 0;
+    } catch (Exception $exception) {
+        report($exception);
+        $this->error('Desktop release sync failed: '.$exception->getMessage());
+
+        return 1;
+    }
+})->purpose('Cache the latest stable Way of Exile desktop release from GitHub.');
+
+Schedule::command('wayofexile:sync-release')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->when(static fn (): bool => (bool) config('wayofexile.release.auto_sync', true));

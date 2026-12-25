@@ -2,9 +2,11 @@
 
 namespace App\Providers;
 
+use App\Actions\Release\GetDesktopReleaseAction;
 use App\Http\Middleware\AuthenticateInstall;
 use App\Models\Install;
 use App\Models\WarmapRoomMember;
+use App\Support\DesktopDownload;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Events\DiagnosingHealth;
@@ -13,7 +15,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\View\View as RenderedView;
 
 final class AppServiceProvider extends ServiceProvider
 {
@@ -25,6 +29,10 @@ final class AppServiceProvider extends ServiceProvider
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
         Event::listen(DiagnosingHealth::class, static fn () => DB::select('select 1'));
+
+        View::composer(['layouts.app', 'home'], function (RenderedView $view): void {
+            $view->with('download', DesktopDownload::from($this->app->make(GetDesktopReleaseAction::class)->handle()));
+        });
 
         $trustedProxies = config('wayofexile.trusted_proxies');
         if (is_string($trustedProxies) || is_array($trustedProxies)) {

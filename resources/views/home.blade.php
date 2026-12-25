@@ -19,7 +19,7 @@
             <h1 id="hero-h1">Track every act, bonus, and map in Path of Exile 2</h1>
             <p class="lead">Way of Exile is a free Windows companion and overlay. It reads your local Client.txt log for XP pace, permanent campaign bonuses, Waystone map runs and build steps. If you turn on its XP bar hotkey, each press reads that bar from your screen once.</p>
             <div class="cta">
-                <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
+                <a class="btn" href="{{ $download->url }}" target="_blank" rel="noopener noreferrer">{{ $download->label() }}</a>
                 <a class="btn" data-quiet href="{{ route('link.show') }}">Link desktop app</a>
             </div>
             <ul class="facts">
@@ -124,7 +124,9 @@
             <div><dt>synced characters</dt><dd>{{ number_format($totalCharacters) }}</dd></div>
             <div><dt>Waystone maps completed</dt><dd>{{ number_format($totalMapsCompleted) }}</dd></div>
             <div><dt>sync snapshots</dt><dd>{{ number_format($totalSyncs) }}</dd></div>
-            <div><dt>desktop release</dt><dd>v{{ $releaseVersion }}</dd></div>
+            @if($download->version !== null)
+                <div><dt>desktop release</dt><dd>v{{ $download->version }}</dd></div>
+            @endif
         </dl>
     </section>
 
@@ -156,7 +158,7 @@
                     <p>No characters have synced yet. Open Way of Exile on Windows, open Settings, turn on Website sync, and click Sync now.</p>
                 @endif
                 <div class="cta">
-                    <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download Way of Exile v{{ $releaseVersion }}</a>
+                    <a class="btn" href="{{ $download->url }}" target="_blank" rel="noopener noreferrer">{{ $download->label('Download Way of Exile') }}</a>
                     <a class="btn" data-quiet href="{{ route('privacy') }}">View sync groups</a>
                 </div>
             </div>
@@ -263,10 +265,12 @@
         <h2 id="h-download">Download Way of Exile free for Windows</h2>
         <p class="lead">Signed Windows installer with built-in updates, an in-game overlay and a local build planner. Uploading stays off until you turn it on.</p>
         <div class="cta">
-            <a class="btn" href="{{ $downloadUrl }}" target="_blank" rel="noopener noreferrer">Download v{{ $releaseVersion }}</a>
+            <a class="btn" href="{{ $download->url }}" target="_blank" rel="noopener noreferrer">{{ $download->label() }}</a>
             <a class="btn" data-quiet href="{{ route('privacy') }}">Read API and privacy</a>
         </div>
-        <p class="meta">Version {{ $releaseVersion }} · Windows 10/11 · Signed installer · GPL-3.0</p>
+        <p class="meta">
+            @if($download->version !== null)Version {{ $download->version }} ·@endif
+            Windows 10/11 · Signed installer · GPL-3.0</p>
     </div>
 </section>
 @endsection

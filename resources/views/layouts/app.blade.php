@@ -54,7 +54,7 @@
                 <a href="{{ route('warmap') }}" @if(request()->routeIs('warmap')) aria-current="page" @endif>War Map</a>
                 <a href="{{ route('link.show') }}" @if(request()->routeIs('link.*')) aria-current="page" @endif>Link app</a>
                 <a href="{{ route('privacy') }}" @if(request()->routeIs('privacy')) aria-current="page" @endif>API</a>
-                <a href="{{ config('wayofexile.download_url') }}" target="_blank" rel="noopener noreferrer">Download v{{ config('wayofexile.release_version') }}</a>
+                <a href="{{ $download->url }}" target="_blank" rel="noopener noreferrer">{{ $download->label() }}</a>
             </nav>
         </details>
 
@@ -67,7 +67,7 @@
             <input id="top-q" name="q" type="search" placeholder="Search characters" value="{{ request()->routeIs('home') ? (string) request()->query('q', '') : '' }}">
         </form>
 
-        <a class="btn top-dl" data-small href="{{ config('wayofexile.download_url') }}" target="_blank" rel="noopener noreferrer">Download</a>
+        <a class="btn top-dl" data-small href="{{ $download->url }}" target="_blank" rel="noopener noreferrer">Download</a>
     </div>
 </header>
 
@@ -77,7 +77,7 @@
 
 <footer class="foot">
     <div class="wrap foot-inner">
-        <span>Character stats come from players who chose to upload. <a href="{{ route('privacy') }}">API and privacy</a> · v{{ config('wayofexile.release_version') }}</span>
+        <span>Character stats come from players who chose to upload. <a href="{{ route('privacy') }}">API and privacy</a>@if($download->version !== null) · v{{ $download->version }}@endif</span>
         <span>Not affiliated with or endorsed by Grinding Gear Games.</span>
     </div>
 </footer>
