@@ -14,10 +14,11 @@ assert.ok(scratch, 'E2E_SCRATCH_DIR must be set');
 
 const db = {
     host: process.env.DB_HOST ?? '127.0.0.1',
-    port: String(process.env.DB_PORT ?? '5448'),
+    port: process.env.DB_PORT,
     user: process.env.DB_USERNAME ?? 'postgres',
     name: process.env.DB_DATABASE,
 };
+assert.ok(db.port, 'DB_PORT must be set');
 assert.ok(db.name, 'DB_DATABASE must be set');
 
 function psql(sql) {
@@ -135,6 +136,14 @@ function freePort() {
     });
 }
 
+const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+
+function killGroup(pid, signal) {
+    try {
+        process.kill(-pid, signal);
+    } catch {}
+}
+
 async function withCachedServer(cacheSeconds, fn) {
     const port = await freePort();
     const url = `http://127.0.0.1:${port}`;
@@ -152,15 +161,37 @@ async function withCachedServer(cacheSeconds, fn) {
         detached: true,
         stdio: ['ignore', out, out],
     });
+    let stopped = false;
+    const stopNow = () => {
+        if (stopped) {
+            return;
+        }
+        stopped = true;
+        if (child.pid !== undefined) {
+            killGroup(child.pid, 'SIGKILL');
+        }
+    };
+    const onExit = () => stopNow();
+    const onSignal = (signal) => {
+        stopNow();
+        process.exit(SIGNAL_EXIT[signal]);
+    };
+    process.on('exit', onExit);
+    for (const signal of Object.keys(SIGNAL_EXIT)) {
+        process.on(signal, onSignal);
+    }
     const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     try {
         const deadline = Date.now() + 15_000;
         let ready = false;
         while (!ready) {
-            if (child.exitCode !== null) {
-                throw new Error(`cached php artisan serve exited early (${child.exitCode})`);
+            if (child.exitCode !== null || child.signalCode !== null) {
+                throw new Error(`cached php artisan serve exited early (${child.exitCode ?? child.signalCode})`);
             }
             const status = await fetch(`${url}/up`, { signal: AbortSignal.timeout(2000) }).then((r) => r.status, () => 0);
+            if (child.exitCode !== null || child.signalCode !== null) {
+                throw new Error(`cached php artisan serve exited early (${child.exitCode ?? child.signalCode})`);
+            }
             if (status === 200) {
                 ready = true;
                 break;
@@ -172,14 +203,15 @@ async function withCachedServer(cacheSeconds, fn) {
         }
         return await fn(url, env);
     } finally {
-        if (child.pid !== undefined) {
-            try {
-                process.kill(-child.pid, 'SIGTERM');
-            } catch {}
+        process.off('exit', onExit);
+        for (const signal of Object.keys(SIGNAL_EXIT)) {
+            process.off(signal, onSignal);
+        }
+        if (!stopped && child.pid !== undefined) {
+            stopped = true;
+            killGroup(child.pid, 'SIGTERM');
             await wait(150);
-            try {
-                process.kill(-child.pid, 'SIGKILL');
-            } catch {}
+            killGroup(child.pid, 'SIGKILL');
         }
         fs.closeSync(out);
     }

@@ -69,6 +69,37 @@ function killTree(pid) {
     }
 }
 
+const SIGNAL_EXIT = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+const activeBrowsers = new Set();
+let signalsBound = false;
+
+function onSignal(signal) {
+    for (const browser of [...activeBrowsers]) {
+        browser.stopNow();
+    }
+    process.exit(SIGNAL_EXIT[signal]);
+}
+
+function bindSignals() {
+    if (signalsBound) {
+        return;
+    }
+    signalsBound = true;
+    for (const signal of Object.keys(SIGNAL_EXIT)) {
+        process.on(signal, onSignal);
+    }
+}
+
+function unbindSignals() {
+    if (!signalsBound || activeBrowsers.size > 0) {
+        return;
+    }
+    signalsBound = false;
+    for (const signal of Object.keys(SIGNAL_EXIT)) {
+        process.off(signal, onSignal);
+    }
+}
+
 export class Browser {
     #child;
     #port;
@@ -80,6 +111,8 @@ export class Browser {
         this.#child = child;
         this.#port = port;
         this.#scratch = scratch;
+        activeBrowsers.add(this);
+        bindSignals();
         process.on('exit', this.#onExit);
     }
 
@@ -101,7 +134,7 @@ export class Browser {
         let refused = null;
         child.on('error', (error) => (refused = error));
         const deadline = Date.now() + BOOT_MS;
-        while (Date.now() < deadline && child.exitCode === null && !refused) {
+        while (Date.now() < deadline && child.exitCode === null && child.signalCode === null && !refused) {
             try {
                 const list = await fetch(`http://127.0.0.1:${port}/json/list`, {
                     signal: AbortSignal.timeout(CALL_MS),
@@ -143,6 +176,8 @@ export class Browser {
             return;
         }
         this.#stopped = true;
+        activeBrowsers.delete(this);
+        unbindSignals();
         process.off('exit', this.#onExit);
         if (this.#child.pid !== undefined) {
             killTree(this.#child.pid);
