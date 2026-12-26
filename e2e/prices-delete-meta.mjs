@@ -38,6 +38,7 @@ const END_HOUR = NOW_HOUR;
 const FAIL_HOUR = NOW_HOUR + 3600;
 const RETRY_429_HOUR = NOW_HOUR + 7200;
 const RETRY_500_HOUR = NOW_HOUR + 10800;
+const NOT_PUBLISHED_MISMATCH_HOUR = NOW_HOUR + 14400;
 const THIN_ANCHOR_HOUR = GOOD_HOUR - 7200;
 const BACKFILL_HOUR_1 = GOOD_HOUR - 10800;
 const BACKFILL_HOUR_2 = GOOD_HOUR - 14400;
@@ -511,8 +512,13 @@ function startStubServer() {
             return;
         }
         if (req.url === `/prices/${END_HOUR}`) {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.writeHead(404, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({ next_change_id: END_HOUR, markets: [] }));
+            return;
+        }
+        if (req.url === `/prices/${NOT_PUBLISHED_MISMATCH_HOUR}`) {
+            res.writeHead(404, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ next_change_id: NOT_PUBLISHED_MISMATCH_HOUR + 3600, markets: [] }));
             return;
         }
         if (req.url === `/prices/${FAIL_HOUR}`) {
@@ -775,6 +781,9 @@ try {
     const endOut = await runArtisan(['wayofexile:sync-prices', String(END_HOUR)], stubEnv, true);
     assert.match(endOut, /not finished yet/);
     assert.equal(stub.seenUserAgents.filter((c) => c.url?.startsWith('/prices/')).length, callsBeforeEnd + 1);
+
+    await runArtisan(['wayofexile:sync-prices', String(NOT_PUBLISHED_MISMATCH_HOUR)], stubEnv, false);
+    assert.equal(stub.seenCounts.get(`/prices/${NOT_PUBLISHED_MISMATCH_HOUR}`), 1, 'expected 404 without end marker not to retry');
 
     await runArtisan(['wayofexile:sync-prices', String(RETRY_429_HOUR)], stubEnv, true);
     assert.equal(stub.seenCounts.get(`/prices/${RETRY_429_HOUR}`), 2, 'expected 429 to retry once');

@@ -79,11 +79,11 @@ final class SyncPricesAction
 
         for ($target = $startTs; $target <= $lastFinishedTs && $hoursSynced < $maxHoursPerRun; $target += 3600) {
             $step = $this->syncSingleHour($target, $prunedHours);
-            $lastHour = $step->hour;
             if ($step->reachedEnd) {
                 $reachedEnd = true;
                 break;
             }
+            $lastHour = $step->hour;
             $lastLeagues = $step->leagues;
             $lastItems = $step->items;
             $hoursSynced += $step->hoursSynced;
@@ -228,6 +228,14 @@ final class SyncPricesAction
             }
 
             $status = $response->status();
+            if ($status === 404) {
+                $data = $response->json();
+                if (is_array($data) && is_numeric($data['next_change_id'] ?? null) && (int) $data['next_change_id'] === $unixHour) {
+                    return $data;
+                }
+                throw new RequestException($response);
+            }
+
             $retryable = $status === 429 || $status >= 500;
             if (! $retryable || $attempt >= self::MAX_FETCH_ATTEMPTS) {
                 throw new RequestException($response);
