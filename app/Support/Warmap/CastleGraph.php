@@ -29,23 +29,37 @@ final class CastleGraph
         }
 
         $castles = [];
+        $seen = [];
         foreach ($raw as $row) {
             if (! is_array($row)) {
                 throw new UnexpectedValueException('Invalid castle.');
             }
 
             $index = self::integer($row['index'] ?? null, 0, self::SLOTS - 1);
+            $flags = $row['flags'] ?? null;
+            if (isset($seen[$index]) || ! is_array($flags)) {
+                throw new UnexpectedValueException("Invalid castle at index {$index}.");
+            }
+            $seen[$index] = true;
+
+            foreach ($flags as $key => $flag) {
+                if (! is_string($key) || ! is_bool($flag)) {
+                    throw new UnexpectedValueException("Invalid flag at index {$index}.");
+                }
+            }
+
+            if (($flags['Destroyed'] ?? false) === true) {
+                continue;
+            }
+
             $faction = $row['faction'] ?? null;
             $account = $row['account'] ?? null;
             $strength = $row['relative_strength'] ?? null;
             $neighbors = $row['adjacent_castle_indices'] ?? null;
-            $flags = $row['flags'] ?? null;
-            if (isset($castles[$index])
-                || ! is_string($faction) || WarmapFaction::tryFrom($faction) === null
+            if (! is_string($faction) || WarmapFaction::tryFrom($faction) === null
                 || ! is_string($account) || trim($account) === '' || mb_strlen($account) > 80 || str_contains($account, "\0")
                 || (! is_float($strength) && ! is_int($strength)) || ! is_finite($strength) || $strength < 0 || $strength > 1
-                || ! is_array($neighbors) || ! array_is_list($neighbors)
-                || ! is_array($flags)) {
+                || ! is_array($neighbors) || ! array_is_list($neighbors)) {
                 throw new UnexpectedValueException("Invalid castle at index {$index}.");
             }
 
@@ -56,12 +70,6 @@ final class CastleGraph
                     throw new UnexpectedValueException("Invalid connection at index {$index}.");
                 }
                 $adjacent[$id] = $id;
-            }
-
-            foreach ($flags as $key => $flag) {
-                if (! is_string($key) || ! is_bool($flag)) {
-                    throw new UnexpectedValueException("Invalid flag at index {$index}.");
-                }
             }
 
             $castles[$index] = [
